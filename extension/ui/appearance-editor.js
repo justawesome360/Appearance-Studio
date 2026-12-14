@@ -171,7 +171,7 @@ export function mountAppearance(root, ctx) {
         stageAppearance({ ...appearance, surfaces }, group ? surface + "." + group : "", refresh);
       },
       resetGroup: current.resetGroup,
-      render, report, activeSurface, isOpen, setOpen, isElement: Boolean(editingElement),
+      render, report, activeSurface, isOpen, setOpen, isElement: Boolean(editingElement), studio: target === dashboardTarget,
       currentAppearance: visualAppearance,
       selectSurface(surface) { activeSurface = surface; render(); },
     };

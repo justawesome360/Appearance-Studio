@@ -5,10 +5,14 @@ const cards = `${home} :is([data-testid^="cta-cards-"], [class*="cta-cards-modul
 const search = ':is(#searchbox_homepage, #search_form, form[data-search-box="toggle"])';
 const searchArea = `${home} [class*="inline-ai-search-box-module"][class*="__wrap"]`;
 const searchNotice = `${home} [class*="search-toggle-box-module"][class*="__chatModeNotice"]`;
+const resultsHeader = ':is(#header_wrapper, .header-wrap, header[data-testid="header"]):not(#header_wrapper *, .header-wrap *)';
+const result = 'article[data-testid="result"], #links article, [data-testid="result"]:not(:has(article[data-testid="result"]), article[data-testid="result"] *)';
+const related = '[data-testid="related-questions"], [data-testid="related-searches"]';
 
 export const duckDuckGoSurfaces = Object.freeze({
-  card: `${cards}, main article[data-testid="result"]`,
-  panel: `${searchNotice}, #searchbox-suggestions, ${home} [class*="search-dropdown-module"][class*="__wrap"]`,
+  nav: resultsHeader,
+  card: `${cards}, ${result}`,
+  panel: `${searchNotice}, #searchbox-suggestions, ${related}, ${home} [class*="search-dropdown-module"][class*="__wrap"]`,
   composer: `${searchArea}, ${search}:not(${searchArea} *)`,
   sidebar: 'nav[data-testid="sidemenu"]',
   button: `${cards} > :is(a, button), ${cards} [data-testid^="cta-"][data-testid$="-button"], ${search} button, ${searchArea} button[role="radio"], [data-testid="aichat-button"]`,
@@ -32,6 +36,7 @@ export function duckDuckGoStyles(hasWallpaper) {
       --ds-surface-tertiary: var(--as-surface-fill, var(--as-panel)) !important;
     }
     :is(${queryWrap}) { background-color: transparent !important; }
+    ${resultsHeader} > :is(#header, .header__wrap) { background-color: transparent !important; }
     ${hasWallpaper ? `${home} { background-color: transparent !important; background-image: none !important; }` : ''}
   `;
 }

@@ -10,7 +10,7 @@
   const stylesheetMarker = ':not(*) { --as-website-style: 1; }';
   const textureAttribute = 'data-as-website-texture';
   const bookmark = { href: location.href };
-  const textureHosts = new Set();
+  const textureHosts = new Map();
   let styles = [];
   let styleNodes = [];
   let lastCss = null;
@@ -89,6 +89,7 @@
       layer.remove();
     }
     for (const host of document.querySelectorAll(`[${textureAttribute}]`)) host.removeAttribute(textureAttribute);
+    for (const layer of document.querySelectorAll('as-website-texture[inert][aria-hidden="true"]')) layer.remove();
   }
 
   function chooseSheets(css, customCss) {
@@ -150,8 +151,8 @@
     const before = getComputedStyle(element, '::before');
     const after = getComputedStyle(element, '::after');
     const unused = pseudo => pseudo.content === 'none' || pseudo.content === 'normal';
-    const slot = unused(before) ? 'before' : unused(after) ? 'after' : null;
-    if (!slot || style.position !== 'static') return slot;
+    const slot = unused(before) ? 'before' : unused(after) ? 'after' : 'child';
+    if (style.position !== 'static') return slot;
 
     // A new containing block would reanchor the site's absolutely positioned content.
     if ([before, after].some(pseudo => !unused(pseudo) && pseudo.position === 'absolute')
@@ -162,10 +163,12 @@
   function refreshTextures() {
     if (!textureSelector) return;
     const matches = new Set(document.querySelectorAll(textureSelector));
-    for (const element of textureHosts) {
+    for (const [element, layer] of textureHosts) {
       if (matches.has(element) && element.hasAttribute(textureAttribute)
+        && (!layer || layer.parentElement === element)
         && getComputedStyle(element).getPropertyValue('--as-site-texture').trim() === '1') continue;
       element.removeAttribute(textureAttribute);
+      layer?.remove();
       textureHosts.delete(element);
     }
     // Read the site's layout before writing any attributes that could change it.
@@ -177,7 +180,14 @@
     }
     for (const [element, slot] of layers) {
       element.setAttribute(textureAttribute, slot);
-      textureHosts.add(element);
+      let layer;
+      if (slot.startsWith('child')) {
+        layer = document.createElement('as-website-texture');
+        layer.inert = true;
+        layer.setAttribute('aria-hidden', 'true');
+        element.append(layer);
+      }
+      textureHosts.set(element, layer);
     }
   }
 
@@ -185,7 +195,10 @@
     textureObserver.disconnect();
     clearTimeout(textureTimer);
     textureTimer = undefined;
-    for (const element of textureHosts) element.removeAttribute(textureAttribute);
+    for (const [element, layer] of textureHosts) {
+      element.removeAttribute(textureAttribute);
+      layer?.remove();
+    }
     textureHosts.clear();
     textureSelector = '';
   }

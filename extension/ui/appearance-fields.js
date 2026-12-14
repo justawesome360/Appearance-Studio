@@ -418,6 +418,8 @@ export function appearanceFields(appearance, options) {
 
   const typography = el("div", "editor-stack");
   typography.append(grid(
+    field("Text outline", choice({ off: "None", light: "White text with black outline", dark: "Black text with white outline" },
+      appearance.typography.textOutline, value => type("textOutline", value))),
     field("Typeface", choice(fontFamilies, appearance.typography.family, value => type("family", value, "", true))),
     field("Density", choice({ compact: "Compact", comfortable: "Comfortable", spacious: "Spacious" }, appearance.typography.density, value => type("density", value))),
     ...ranges(typeValues, appearance.typography, type, resetGroup),
@@ -425,6 +427,9 @@ export function appearanceFields(appearance, options) {
   if (appearance.typography.family === "custom") typography.append(
     assetField("Imported font", appearance.typography.font, value => type("font", value, "", true), report, { font: true }),
   );
+
+  if (options.studio) backgrounds.append(toggle("Use custom panel transparency in Studio",
+    appearance.background.studioTransparency, value => bg("studioTransparency", value)));
 
   const groups = [
     ["Colors and palette", colors],

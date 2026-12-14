@@ -1,6 +1,6 @@
 # Development progress
 
-**Phase 6 complete.** Appearance Studio 1.0.3 has installable Chromium and Firefox packages and a complete source archive. The packaged extension works locally without a development server. Firefox supports temporary installation with the unsigned package.
+Appearance Studio 1.1.0 has Chromium and Firefox packages and a source archive. The extension runs locally. Firefox supports temporary installation with the unsigned package.
 
 ## Completed
 
@@ -22,13 +22,13 @@ Work & Away revision `e33fc67c9bfb2a460c866b3ac4750bd362246239` supplied the bun
 | Check | Result |
 | --- | --- |
 | Node.js 24.22.3 | 32 unit tests passed. Syntax checks and both MV3 builds passed. |
-| Chrome for Testing 143.0.7499.4 on Linux | 24 tests passed, covering both installation paths, website style replacement during extension reload, theme switching, and process restart. |
-| Firefox ESR 128.14.0 on Linux | 20 tests passed with the temporary ZIP add-on, including the independent popup document. |
+| Chrome for Testing 143.0.7499.4 on Linux | 26 tests passed, including the website picker and global theme application. |
+| Firefox ESR 128.14.0 on Linux | 21 tests passed with the temporary ZIP add-on. |
 | Additional Chromium renderer fixture | 249 assertions passed across all 44 themes and 15 glass finishes, including wallpaper decoding, background click-through and reduced motion. |
 
 Both browser suites checked optional grants and revocation, website CSS application and removal, SPA navigation, element picking and overrides, editor previews, denied resource loads, local assets and slideshow navigation, theme search, transfer validation, daily alarm creation, temporary override expiry, and full reset. Regressions covered generic tiles, DuckDuckGo cards, ChatGPT panels, and Studio settings over wallpaper. Chromium exercised both site adapters through the installed extension on local fixtures. The upgrade from 1.0.0 was also checked on DuckDuckGo's published desktop markup offline. ChatGPT and Codex coverage used local layouts, with Codex selectors checked against the published web assets.
 
-Both browsers verified independent texture and backdrop blur on website tiles, including tiles added after page load. The installed Chromium build was also compared with 1.0.2 on a local Codex layout using Frutiger Aero at 28 px texture blur, 9 px backdrop blur, and 0% surface opacity.
+Both browsers verified independent texture and backdrop blur on website tiles, including tiles added after page load and tiles with two native decorations. Fixtures cover the DuckDuckGo results layout, Google Translate panes, Studio panel transparency, and text outlines. The installed Chromium build was also checked against Google Translate's published markup offline.
 
 ## Known limits and manual verification
 
@@ -36,7 +36,7 @@ Both browsers verified independent texture and backdrop blur on website tiles, i
 - Refresh an open tab if it still shows custom CSS injected by version 1.0.1 or earlier. Stylesheets created by 1.0.2 carry an ownership marker so later versions can replace them on the open tab.
 - Firefox’s unsigned build installs temporarily. A permanent release installation needs Mozilla signing.
 - Browser-protected pages, closed shadow roots, and nested frames are outside the standard top-frame styling model. Browser policies can prevent a page from displaying certain fonts or image assets.
-- Website surfaces with occupied decorative layers or incompatible layout use the basic material background. Other panels use the same separate texture filter as the Studio preview.
+- Website surfaces whose layout cannot safely host a separate texture layer use the basic material background.
 - If ChatGPT changes a landmark, update `extension/site/adapters/chatgpt.js` and the corresponding fixture before adjusting the shared engine.
 
 The source archive includes the automated browser suite. See [README.md](README.md) for installation and reproducible build commands.

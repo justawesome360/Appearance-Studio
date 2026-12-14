@@ -80,6 +80,8 @@ export async function applyAppearance(value, { target = "dashboard", scope = ":r
   entry.layer.dataset.asUiLayer = id;
   entry.layer.toggleAttribute("data-as-custom-wallpaper",
     appearance.background.mode !== "original" || Boolean(backgroundMaterial(appearance)));
+  entry.layer.toggleAttribute("data-as-studio-transparency",
+    target === "dashboard" && appearance.background.studioTransparency);
   entry.style.dataset.asAppearance = id;
   entry.style.textContent = appearanceCSS(appearance, {
     root: scope,

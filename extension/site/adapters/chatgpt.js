@@ -5,12 +5,13 @@ const composerForm = ':is(form[data-type="unified-composer"], form:has(#prompt-t
 
 // The Codex web layout uses component attributes and a separate set of color tokens.
 const codex = ':where(html[data-web-deployment="codex-web"], html[data-codex-window-type="browser"])';
-const codexSidebar = `${codex} :is([data-app-shell-floating-left-panel], [data-sidebar-navigation-root]:not([data-app-shell-floating-left-panel] *))`;
+const codexSidebar = `${codex} :is([data-app-shell-floating-left-panel], [data-sidebar-navigation-root]):not(${sidebar} *, [data-app-shell-floating-left-panel] *)`;
 const codexHeader = `${codex} :is(header[data-app-shell-titlebar], [data-app-shell-inline-page-header] [data-sticky]:not(header[data-app-shell-titlebar] *))`;
 const codexComposerFrame = '[data-composer-radius-variant][data-composer-layout]:not([data-composer-surface-variant="inline"])';
 const codexComposer = `${codex} :is(${codexComposerFrame}, [data-composer-surface-variant="inline"] [data-composer-body])`;
 const codexAssistant = `${codex} [data-markdown-text-style="assistant-message"]`;
 const codexUser = `${codex} [data-user-message-bubble]`;
+const modeTabs = `:is(#page-header, ${codexHeader}) :is([role="tablist"], [role="radiogroup"])`;
 const codexFooter = `${codex} :is([data-thread-scroll-footer], [data-thread-footer-background])`;
 const composerBackdrop = `:is(#thread-bottom, #thread-bottom-container, [data-thread-composer-backdrop]):not(form, ${composerSurface})`;
 
@@ -20,6 +21,7 @@ export const chatGPTSurfaces = Object.freeze({
   nav: `#page-header, [data-testid="conversation-header"], header[aria-label="Page header"], ${codexHeader}`,
   user: `[data-message-author-role="user"] .user-message-bubble-color, [data-message-author-role="user"] .whitespace-pre-wrap, ${codexUser}`,
   assistant: `[data-message-author-role="assistant"], ${codexAssistant}`,
+  panel: modeTabs,
   composer: `${composerSurface}, ${composerForm}:not(:has(${composerSurface}, ${codexComposerFrame}, [data-composer-body])), ${codexComposer}`,
   button: `main [data-testid="send-button"], main [data-testid="stop-button"], #page-header button, ${codexComposer} button[type="submit"]`,
   menu: '[role="menu"], [role="listbox"]',
@@ -62,6 +64,9 @@ export function chatGPTStyles(hasWallpaper, customConversation) {
   ${sidebar} :where(div.bg-token-sidebar-surface-primary, div.bg-token-main-surface-primary){
     background-color:transparent!important;
   }
+  ${codex} :is(${sidebar}, [data-app-shell-floating-left-panel]) [data-sidebar-navigation-root]{
+    background:transparent!important;
+  }
   :is(${nav}, ${composer}, ${menu}, ${dialog}){
     --main-surface-primary:var(--as-surface-fill,var(--as-panel))!important;
     --bg-primary:var(--as-surface-fill,var(--as-panel))!important;
@@ -87,7 +92,8 @@ export function chatGPTStyles(hasWallpaper, customConversation) {
   :is(${composer}) #prompt-textarea{background-color:transparent!important;color:inherit!important}
   ${hasWallpaper ? `
     ${customConversation ? '' : ':is(#thread, main){background-color:transparent!important;background-image:none!important}'}
-    ${codex} #root, ${codex} [data-app-shell-main-pane], ${codex} [data-app-shell-fade],
+    ${codex} :is(#root, [data-app-shell-frame], [data-app-shell-main-pane], [data-app-shell-fade]),
+    ${codex} [data-app-shell-leading-sidebar]:has([data-sidebar-navigation-root]),
     ${composerBackdrop}, ${composerBackdrop}::before, ${composerBackdrop}::after,
     ${codexFooter}, ${codexFooter}::before, ${codexFooter}::after,
     ${codex} div:has(> [data-thread-scroll-footer] [data-thread-composer-backdrop])::before{

@@ -11,11 +11,12 @@ import { waitFor } from './harness.mjs';
 import { checkEditors } from './editors.mjs';
 
 const dist = fileURLToPath(new URL('../../dist/', import.meta.url));
-const [html, css, duckDuckGoHtml, codexHtml] = await Promise.all([
+const [html, css, duckDuckGoHtml, codexHtml, translateHtml] = await Promise.all([
   readFile(new URL('./fixtures/site.html', import.meta.url)),
   readFile(new URL('./fixtures/site.css', import.meta.url)),
   readFile(new URL('./fixtures/duckduckgo.html', import.meta.url)),
   readFile(new URL('./fixtures/codex.html', import.meta.url)),
+  readFile(new URL('./fixtures/translate.html', import.meta.url)),
 ]);
 const matrix = process.env.STUDIO_BROWSER ?? 'chromium';
 const hosts = ['http://localhost/*'];
@@ -36,6 +37,8 @@ async function startFixture() {
       response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(duckDuckGoHtml);
     } else if (request.url === '/codex') {
       response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(codexHtml);
+    } else if (request.url === '/translate') {
+      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(translateHtml);
     } else if (request.url === '/forbidden.png') {
       resourceLoads.push(request.url);
       response.writeHead(404).end();
@@ -371,7 +374,8 @@ for (const kind of matrix === 'all' ? ['chromium', 'firefox'] : [matrix]) {
       assert.equal(await computedStyle(website, '[data-as-background="website"]', 'content', '::after'), 'none');
       assert.equal(await computedStyle(website, '#fixture-card-with-pseudos', 'content', '::before'), '"Native start"');
       assert.equal(await computedStyle(website, '#fixture-card-with-pseudos', 'content', '::after'), '"Native end"');
-      assert.notEqual(await computedStyle(website, '#fixture-card-with-pseudos', 'background-image'), 'none');
+      assert.match(await computedStyle(website, '#fixture-card-with-pseudos > as-website-texture', 'filter'), /blur\(28px\)/);
+      assert.equal(await computedStyle(website, '#fixture-card-with-pseudos', 'background-image'), 'none');
 
       await website.evaluate(`(() => {
         const tile = document.createElement('div');
@@ -393,6 +397,7 @@ for (const kind of matrix === 'all' ? ['chromium', 'firefox'] : [matrix]) {
       assert.equal(await tileStyle('content', '::before'), '"Native badge"');
       assert.equal(await tileStyle('content', '::after'), 'none');
       assert.equal(await tileStyle('position'), 'static');
+      assert.equal(await website.evaluate('document.querySelector("as-website-texture")'), null);
     });
 
     await suite.test('applies independent ChatGPT panels and removes the native white backdrops', async () => {
@@ -434,10 +439,13 @@ for (const kind of matrix === 'all' ? ['chromium', 'firefox'] : [matrix]) {
         for (const selector of [
           '[data-testid^="cta-cards-"] li:first-child', '[data-testid^="cta-cards-"] li:last-child',
           '[class*="__chatModeNotice"]', '[class*="inline-ai-search-box-module"]',
+          'article[data-testid="result"]', '[data-testid="related-questions"]',
         ]) {
           assert.equal(await computedStyle(duckDuckGo, selector, 'background-color'), 'rgb(76, 111, 138)');
           assert.notEqual(await computedStyle(duckDuckGo, selector, 'background-image'), 'none');
         }
+        assert.notEqual(await computedStyle(duckDuckGo, '#header_wrapper', 'background-color'), 'rgb(255, 255, 255)');
+        assert.equal(await computedStyle(duckDuckGo, '#header', 'background-color'), 'rgba(0, 0, 0, 0)');
         assert.equal(await computedStyle(duckDuckGo, 'main', 'background-image'), 'none');
         assert.equal(await computedStyle(duckDuckGo, 'main', 'background-color'), 'rgba(0, 0, 0, 0)');
         assert.equal(await computedStyle(duckDuckGo, '#home-content', 'background-image'), 'none');
@@ -445,6 +453,28 @@ for (const kind of matrix === 'all' ? ['chromium', 'firefox'] : [matrix]) {
         assert.equal(await duckDuckGo.evaluate('document.activeElement.name'), 'q');
       } finally {
         await duckDuckGo.close();
+      }
+    });
+
+    await suite.test('themes both Google Translate panes with a clear language strip', async () => {
+      await dashboard.activate();
+      const translate = await browser.open(fixture.root + '/translate');
+      try {
+        await applyAdapterFixture(dashboard, translate, browser.origin, 'translate.google.com', {
+          colors: { panel: '#4c6f8a' }, background: { mode: 'gradient' },
+          glass: { finish: 'aero', surfaceOpacity: 100 }, typography: { textOutline: 'light' },
+        });
+        for (const selector of ['[jsname="qIkIQe"]', '.QcsUad']) {
+          assert.equal(await computedStyle(translate, selector, 'background-color'), 'rgb(76, 111, 138)');
+        }
+        assert.equal(await computedStyle(translate, '.ccvoYb', 'background-color'), 'rgba(0, 0, 0, 0)');
+        assert.equal(await computedStyle(translate, '.X4DQ0', 'background-image', '::after'), 'none');
+        assert.equal(await computedStyle(translate, 'textarea', '-webkit-text-stroke-width'), '2px');
+        assert.equal(await computedStyle(translate, 'textarea', '-webkit-text-fill-color'), 'rgb(255, 255, 255)');
+        await translate.click('textarea');
+        assert.equal(await translate.evaluate('document.activeElement.localName'), 'textarea');
+      } finally {
+        await translate.close();
       }
     });
 
@@ -514,6 +544,15 @@ for (const kind of matrix === 'all' ? ['chromium', 'firefox'] : [matrix]) {
         assert.equal(await dashboard.evaluate(`[...document.querySelectorAll('label.editor-check')].find(
           label => label.textContent === 'Apply glass to the background'
         ).querySelector('input').checked`), false);
+        const { ui: styled } = await readState(dashboard, browser.origin);
+        await saveState(dashboard, browser.origin, { ui: { dashboard: {
+          ...styled.dashboard, background: { ...styled.dashboard.background, studioTransparency: true },
+        } } });
+        await waitFor('Studio to honor panel transparency', () => dashboard.evaluate(
+          'Boolean(document.querySelector("[data-as-studio-transparency]"))',
+        ));
+        assert.notEqual(await computedStyle(dashboard, '.editor-group', 'background-color'), 'rgb(23, 56, 74)');
+        assert.notEqual(await computedStyle(dashboard, '.editor-group', 'opacity', '::before'), '0.22');
       } finally {
         await saveState(dashboard, browser.origin, { ui });
       }
@@ -585,6 +624,37 @@ for (const kind of matrix === 'all' ? ['chromium', 'firefox'] : [matrix]) {
 }
 
 if (matrix !== 'firefox') {
+  test('chromium applies a gallery theme to website selections and an all-sites profile', async (suite) => {
+    const browser = await install('chromium');
+    suite.after(() => browser.close());
+    const dashboard = await browser.open(browser.origin + '/ui/dashboard.html#themes');
+    const selected = { id: 'selected-site', name: 'Selected site', kind: 'url-prefix', pattern: 'http://localhost/' };
+    const other = { ...selected, id: 'other-site', name: 'Other site', pattern: 'http://127.0.0.1/' };
+    await saveState(dashboard, browser.origin, { profiles: [selected, other] });
+    assert.equal(await browser.grantHost(dashboard, hosts), true);
+    const preview = '[data-theme-id="bundled-frutiger-aero"]';
+    const action = name => dashboard.evaluate(`(() => {
+      const button = [...document.querySelectorAll('#modal button')].find(node => node.textContent.includes(${JSON.stringify(name)}));
+      if (!button) throw new Error('Missing theme action');
+      button.click();
+    })()`, true);
+    await dashboard.click(preview);
+    await action('Select websites');
+    const check = '#modal input[type="checkbox"]';
+    await dashboard.click(check);
+    await action('Apply to selected websites');
+    await waitFor('theme saved to selected profile', async () =>
+      (await readState(dashboard, browser.origin)).profiles[0].appearance.background.wallpaper === 'frutiger-aero');
+    assert.equal((await readState(dashboard, browser.origin)).profiles[1].appearance.background.wallpaper, null);
+
+    assert.equal(await browser.grantHost(dashboard, ['http://*/*', 'https://*/*']), true);
+    await dashboard.click(preview);
+    await action('Apply to all websites');
+    await waitFor('global theme saved', async () =>
+      (await readState(dashboard, browser.origin)).profiles.some(profile => profile.kind === 'global' && profile.enabled));
+    assert.ok((await readState(dashboard, browser.origin)).profiles.every(profile => profile.appearance.background.wallpaper === 'frutiger-aero'));
+  });
+
   test('chromium replaces website styles on open DuckDuckGo and Codex tabs during an extension reload', async (suite) => {
     const fixture = await startFixture();
     suite.after(() => { fixture.server.closeAllConnections(); fixture.server.close(); });

@@ -85,6 +85,7 @@ function backgroundSettings(value) {
     blur: number(background.blur, 0, 36, 0),
     opacity: number(background.opacity, 0, 100, 100),
     glassOverlay: boolean(background.glassOverlay, false),
+    studioTransparency: boolean(background.studioTransparency, false),
     overlay: hexColor(background.overlay, "#141124"),
     overlayOpacity: number(background.overlayOpacity, 0, 100, 0),
     color2: hexColor(background.color2, "#bbd7fb"),
@@ -154,6 +155,7 @@ function typographySettings(value) {
     padding: number(typography.padding, 0, 48, 16),
     margin: number(typography.margin, 0, 48, 0),
     gap: number(typography.gap, 0, 48, 16),
+    textOutline: choice(typography.textOutline, ["off", "light", "dark"], "off"),
   };
 }
 

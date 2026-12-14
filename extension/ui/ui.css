@@ -259,7 +259,7 @@ dialog::backdrop { background: #170e2a81; }
 .view > .toolbar + .stack { margin-top: 14px; }
 .view > .view { display: contents; }
 .card, .panel, .studio-panel, .topbar, .popup-header, .button { position: relative; }
-.dashboard:has(> [data-as-custom-wallpaper]) :is(.studio-panel, .sidebar, .topbar, #notification, #modal) {
+.dashboard:has(> [data-as-custom-wallpaper]:not([data-as-studio-transparency])) :is(.studio-panel, .sidebar, .topbar, #notification, #modal) {
   --panel-reading-fill: var(--as-surface, var(--surface));
   --panel-reading-ink: var(--as-surface-ink, var(--as-panel-ink, var(--as-text, #211a30)));
   --ink: var(--panel-reading-ink);
@@ -267,11 +267,11 @@ dialog::backdrop { background: #170e2a81; }
   background-color: var(--panel-reading-fill);
   color: var(--panel-reading-ink);
 }
-.dashboard:has(> [data-as-custom-wallpaper]) .sidebar {
+.dashboard:has(> [data-as-custom-wallpaper]:not([data-as-studio-transparency])) .sidebar {
   --sidebar-ink: var(--panel-reading-ink);
   --sidebar-muted: var(--muted);
 }
-.dashboard:has(> [data-as-custom-wallpaper]) :is(.studio-panel, .sidebar, .topbar, #notification, #modal)::before {
+.dashboard:has(> [data-as-custom-wallpaper]:not([data-as-studio-transparency])) :is(.studio-panel, .sidebar, .topbar, #notification, #modal)::before {
   opacity: min(var(--as-material-opacity, 1), .22);
 }
 .dashboard:has(> [data-as-custom-wallpaper]) .page-head {

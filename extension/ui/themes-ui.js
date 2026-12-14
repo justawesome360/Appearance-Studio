@@ -1,9 +1,11 @@
 import { defaultAppearance } from '../core/appearance.js';
 import { createPreset } from '../core/state.js';
+import { api } from '../core/browser.js';
 import { bundledThemes, findBundledTheme, themeGroups } from '../core/themes.js';
 import { readAssetURL } from '../core/assets.js';
 import { resolveAppearance } from '../core/schedule.js';
-import { actions, button, element, emptyState, header, icon, input, label, link, message, searchBox, select } from './dom.js';
+import { createProfile, normalizeRule, permissionOrigins, websiteURL } from '../site/profiles.js';
+import { actions, button, checkedLabel, element, emptyState, header, icon, input, label, link, message, searchBox, select } from './dom.js';
 import { createAppearancePreview } from './appearance-preview.js';
 
 const featuredIds = ['bundled-frutiger-aero', 'bundled-prism-studio', 'bundled-paper-garden', 'bundled-dark-aero'];
@@ -67,10 +69,11 @@ function themeDestination(state) {
   ];
 }
 
+const manual = schedule => ({ ...schedule, mode: 'manual', manual: null, override: null });
+
 async function setTheme(theme, destination, ctx, additionalSite = '') {
   await ctx.save(state => {
     const appearance = structuredClone(theme.appearance);
-    const manual = schedule => ({ ...schedule, mode: 'manual', manual: null, override: null });
     const patch = {};
     const studio = ['dashboard', 'popup', 'studio'].includes(destination);
     if (studio) {
@@ -93,6 +96,59 @@ async function setTheme(theme, destination, ctx, additionalSite = '') {
     }
     return patch;
   });
+}
+
+async function applyToWebsites(theme, ctx, selected, all = false) {
+  if (!selected.length) throw new Error('Select a website or enter a domain.');
+  const origins = [...new Set(selected.flatMap(permissionOrigins))];
+  if (!await api.permissions.request({ origins })) {
+    throw new Error('Website access was declined. The theme was not applied.');
+  }
+  await ctx.save(state => {
+    const appearance = structuredClone(theme.appearance);
+    const added = [];
+    const ids = new Set(selected.map(profile => {
+      const existing = state.profiles.find(current => current.id === profile.id)
+        ?? state.profiles.find(current => current.kind === profile.kind && current.pattern === profile.pattern);
+      if (!existing && !added.some(current => current.id === profile.id)) added.push(profile);
+      return existing?.id ?? profile.id;
+    }));
+    if (state.profiles.length + added.length > 200) throw new Error('The website profile limit is 200.');
+    const profiles = [...state.profiles, ...added].map(profile => {
+      return ids.has(profile.id) || (all && profile.enabled && profile.appearanceEnabled)
+        ? { ...profile, appearance, enabled: true, appearanceEnabled: true, schedule: manual(profile.schedule) }
+        : profile;
+    });
+    return { profiles };
+  });
+  ctx.closeModal();
+  ctx.notify(`${theme.name} applied.`);
+}
+
+function selectWebsites(theme, ctx) {
+  const list = element('div', 'stack');
+  const selectedIds = new Set();
+  const profiles = ctx.state.profiles.filter(profile => profile.kind !== 'global' && profile.pattern);
+  for (const profile of profiles) {
+    list.append(checkedLabel(`${profile.name} · ${profile.pattern}`, false, checked => {
+      if (checked) selectedIds.add(profile.id);
+      else selectedIds.delete(profile.id);
+    }));
+  }
+  const domain = input('text', '', 253);
+  domain.placeholder = 'example.com';
+  const apply = button('Apply to selected websites', () => ctx.run(async () => {
+    const selected = profiles.filter(profile => selectedIds.has(profile.id));
+    const typed = domain.value.trim();
+    if (typed) {
+      const { pattern } = normalizeRule({ kind: 'domain', pattern: websiteURL(typed)?.hostname ?? typed });
+      if (!pattern) throw new Error('Enter a valid website domain.');
+      const existing = ctx.state.profiles.find(profile => profile.kind === 'domain' && profile.pattern === pattern);
+      selected.push(existing ?? createProfile({ name: pattern, kind: 'domain', pattern }));
+    }
+    await applyToWebsites(theme, ctx, selected);
+  }), { style: 'primary' });
+  ctx.openModal('Select websites', [list, label('Add a website domain', domain), actions(apply)]);
 }
 
 function editPreset(theme, ctx) {
@@ -126,6 +182,11 @@ function showTheme(theme, ctx) {
     ctx.closeModal();
     ctx.notify(`${theme.name} applied.`);
   }), { style: 'primary', symbol: 'check' });
+  const all = button('Apply to all websites', () => ctx.run(() => {
+    const profile = ctx.state.profiles.findLast(item => item.kind === 'global')
+      ?? createProfile({ name: 'All websites', kind: 'global' });
+    return applyToWebsites(theme, ctx, [profile], true);
+  }));
   const duplicate = button(isBundled ? 'Save as preset' : 'Duplicate', () => ctx.run(async () => {
     const preset = createPreset(isBundled ? theme.name : `${theme.name} copy`, theme.appearance);
     await ctx.save(state => ({ themes: [...state.themes, preset] }));
@@ -144,6 +205,7 @@ function showTheme(theme, ctx) {
   }
   ctx.openModal(theme.name, [
     preview.root, preview.actions, label('Apply to', destination), combined, actions(...controls),
+    actions(button('Select websites…', () => selectWebsites(theme, ctx)), all),
   ], preview.destroy);
   preview.update(theme.appearance).catch(error => ctx.notify(message(error)));
 }

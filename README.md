@@ -24,6 +24,10 @@ Get the browser packages and full source archive from [GitHub Releases](https://
 
 Turn on **Apply glass to the background** under **Wallpaper and backgrounds** if you want glass over the wallpaper. The default keeps wallpaper clear while cards and controls can still use glass. Studio backs its settings with themed panels when a wallpaper is active.
 
+In a theme preview, **Select websites…** lets you check saved profiles or enter a domain. **Apply to all websites** uses a global profile and updates enabled graphical profiles after you grant access.
+
+For the dashboard, **Use custom panel transparency in Studio** under **Wallpaper and backgrounds** lets the Studio panels use your glass opacity. **Text outline** under **Typography and density** offers light and dark high-contrast text.
+
 Use **Preset switching** to follow the device color scheme, switch at multiple local times, or set a temporary override. Link the same saved preset from multiple destinations when you want its edits to appear in all of them. Scheduled website switches use browser alarms. Open extension pages use events and a timer for the next change. When the browser sleeps, the effective appearance is recalculated once the relevant page or tab resumes.
 
 ## Build and test
@@ -61,7 +65,7 @@ Profile precedence runs from global to subdomains, exact domain, URL prefix, and
 - ChatGPT and Codex web selectors are maintained in a dedicated adapter. The page can change independently of the extension. See PROGRESS.md for the exact verification coverage.
 - Websites can override styles through their own cascade and DOM updates. Browser policies can limit font or image display.
 - Advanced CSS uses a restricted grammar. Rules requiring remote resources, CSS variables or substitutions, arbitrary font families, or nested selectors are rejected.
-- Website controls retain their native layout by default. Texture blur softens the glass finish. Backdrop blur softens the content behind the glass. Website surfaces that need their own decorative layers or positioning use a simpler glass finish. Layout presets control the dashboard sections.
+- Website controls retain their native layout by default. Texture blur softens the glass finish. Backdrop blur softens the content behind the glass. Surfaces that cannot safely host a separate texture layer use a simpler glass finish. Layout presets control the dashboard sections.
 - Local assets are optimized to a maximum image edge of 2,560 pixels. Raster uploads, font uploads and total asset storage have size limits.
 
 See [PRIVACY.md](PRIVACY.md), [SECURITY.md](SECURITY.md), [NOTICE.md](NOTICE.md), and [LICENSE](LICENSE).

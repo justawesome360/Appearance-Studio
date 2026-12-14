@@ -99,6 +99,14 @@ function rootCSS(appearance, root, rule, { important, websiteLayout, includeBack
       ["color", "var(--as-selection-ink)"],
     ]),
   ];
+  if (typography.textOutline !== "off") {
+    const light = typography.textOutline === "light";
+    content.push(rule(root, [
+      ["-webkit-text-fill-color", light ? "#fff" : "#000"],
+      ["-webkit-text-stroke", `2px ${light ? "#000" : "#fff"}`],
+      ["paint-order", "stroke fill"],
+    ]));
+  }
   if (includeBackground && (background.mode !== "original" || backgroundMaterial(appearance))) {
     const isDocument = root === ":root" || root === "html";
     const host = isDocument ? target("body") : root;
@@ -218,10 +226,11 @@ function surfaceRules(appearance, selector, {
       const mark = "data-as-website-texture";
       const before = `${scope}:where([${mark}^="before"])::before`;
       const after = `${scope}:where([${mark}^="after"])::after`;
+      const child = `${scope}:where([${mark}^="child"]) > as-website-texture`;
       rules.push(
         rule(`${scope}:where([${mark}])`, [["isolation", "isolate"], ["background-image", "none"]]),
         rule(`${scope}:where([${mark}$="-static"])`, [["position", "relative"], ["inset", "auto"]]),
-        rule(`${before},${after}`, [["display", "block"], ...pseudo]),
+        rule(`${before},${after},${child}`, [["display", "block"], ...pseudo]),
       );
     }
   }
