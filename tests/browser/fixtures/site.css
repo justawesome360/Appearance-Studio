@@ -11,6 +11,15 @@ body {
 .fixture-target {
   color: rgb(34 68 102);
 }
+#fixture-tile::before {
+  content: "Native badge";
+}
+#fixture-card-with-pseudos::before {
+  content: "Native start";
+}
+#fixture-card-with-pseudos::after {
+  content: "Native end";
+}
 #stage-slideover-sidebar {
   background-color: var(--sidebar-surface-primary);
 }

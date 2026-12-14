@@ -61,7 +61,7 @@ Profile precedence runs from global to subdomains, exact domain, URL prefix, and
 - ChatGPT and Codex web selectors are maintained in a dedicated adapter. The page can change independently of the extension. See PROGRESS.md for the exact verification coverage.
 - Websites can override styles through their own cascade and DOM updates. Browser policies can limit font or image display.
 - Advanced CSS uses a restricted grammar. Rules requiring remote resources, CSS variables or substitutions, arbitrary font families, or nested selectors are rejected.
-- Website controls retain their native layout by default. The main background and extension surfaces support separate texture blur. On ordinary website surfaces, material textures can use a CSS background fallback without texture blur to avoid modifying existing controls. Layout presets control the dashboard sections.
+- Website controls retain their native layout by default. Texture blur softens the glass finish. Backdrop blur softens the content behind the glass. Website surfaces that need their own decorative layers or positioning use a simpler glass finish. Layout presets control the dashboard sections.
 - Local assets are optimized to a maximum image edge of 2,560 pixels. Raster uploads, font uploads and total asset storage have size limits.
 
 See [PRIVACY.md](PRIVACY.md), [SECURITY.md](SECURITY.md), [NOTICE.md](NOTICE.md), and [LICENSE](LICENSE).

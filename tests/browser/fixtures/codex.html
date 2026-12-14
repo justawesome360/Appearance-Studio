@@ -12,7 +12,10 @@
       --composer-layout-surface-fill: var(--color-surface-elevated-secondary);
       background-color: var(--composer-layout-surface-fill);
     }
-    [data-composer-body] { background-color: var(--composer-layout-surface-fill); }
+    [data-composer-body] {
+      background-color: var(--composer-layout-surface-fill);
+      backdrop-filter: blur(12px);
+    }
     .text-primary { color: var(--color-text-primary); }
   </style>
 </head>

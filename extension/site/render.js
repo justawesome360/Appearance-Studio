@@ -28,8 +28,9 @@ function backgroundLayer(appearance) {
     || backgroundMaterial(appearance)));
 }
 
-function generatedCSS(elements, appearance, websiteLayout, url, resources) {
-  const options = { ...resources, important: true, websiteLayout };
+function generateStyles(elements, appearance, websiteLayout, url, resources) {
+  const websiteTextures = new Set();
+  const options = { ...resources, important: true, websiteLayout, websiteTextures };
   const selectors = { ...surfacesFor(url) };
   const background = appearance?.background;
   const hasWallpaper = background && background.mode !== 'original';
@@ -57,7 +58,7 @@ function generatedCSS(elements, appearance, websiteLayout, url, resources) {
     const selector = safeSelector(element.selector);
     if (selector) pieces.push(surfaceCSS(element.appearance, selector, options));
   }
-  return pieces.join('\n');
+  return { css: pieces.join('\n'), textureSelector: [...websiteTextures].join(',') };
 }
 
 async function loadURLs(keys, reader) {
@@ -78,7 +79,7 @@ export async function renderWebsite(state, url, dark, preview) {
   const { active, appearance, websiteLayout } = selectionFor(state, url, dark, preview);
   if (!active.length) return null;
   const elements = active.flatMap(profile => profile.elements).slice(-maxElementOverrides);
-  const generate = resources => generatedCSS(elements, appearance, websiteLayout, url, resources);
+  const generate = resources => generateStyles(elements, appearance, websiteLayout, url, resources);
   const localKeys = new Set();
   const bundledKeys = new Set();
   generate({
@@ -88,22 +89,22 @@ export async function renderWebsite(state, url, dark, preview) {
   const [local, bundled] = await Promise.all([
     loadURLs(localKeys, readAssetURL), loadURLs(bundledKeys, readBundledURL),
   ]);
-  let css = generate({
+  let styles = generate({
     assetURL: key => local.get(key) ?? null,
     bundledURL: key => bundled.get(key) ?? null,
   });
   // Large sets of custom element textures can exceed browser message budgets.
   // Preserve the theme and effect settings with their CSS-only fallback.
-  if (css.length > maxGeneratedLength) {
+  if (styles.css.length > maxGeneratedLength) {
     const budget = maxGeneratedLength / 2;
     const underBudget = value => value && value.length <= budget ? value : null;
-    css = generate({
+    styles = generate({
       assetURL: () => null,
       bundledURL: key => underBudget(bundled.get(key)),
     });
   }
-  if (css.length > maxGeneratedLength) {
-    css = generate({ assetURL: () => null, bundledURL: () => null });
+  if (styles.css.length > maxGeneratedLength) {
+    styles = generate({ assetURL: () => null, bundledURL: () => null });
   }
 
   const customPieces = [];
@@ -114,7 +115,7 @@ export async function renderWebsite(state, url, dark, preview) {
   }
   const background = appearance?.background;
   return {
-    css,
+    ...styles,
     customCss: customPieces.join('\n'),
     hasBackground: backgroundLayer(appearance),
     slideshow: background?.mode === 'slideshow' && background.slides.length ? {

@@ -8,15 +8,28 @@
   const assetPattern = /^data:image\/(?:png|jpeg|webp|gif|avif);base64,[A-Za-z0-9+/]+={0,2}$/;
   const stylesheetAttribute = 'data-as-website-style';
   const stylesheetMarker = ':not(*) { --as-website-style: 1; }';
+  const textureAttribute = 'data-as-website-texture';
   const bookmark = { href: location.href };
+  const textureHosts = new Set();
   let styles = [];
   let styleNodes = [];
   let lastCss = null;
+  let textureSelector = '';
+  let textureTimer;
   let background;
   let slideshow;
   let refreshTimer;
   let previewExpiry;
   let picker;
+
+  const textureObserver = new MutationObserver(records => {
+    if (textureTimer !== undefined || !records.some(record => record.type === 'attributes'
+      || [...record.addedNodes, ...record.removedNodes].some(node => node.nodeType === Node.ELEMENT_NODE))) return;
+    textureTimer = setTimeout(() => {
+      textureTimer = undefined;
+      refreshTextures();
+    }, 120);
+  });
 
   function send(action, fields) {
     return api.runtime.sendMessage({ channel: 'as-page', action, dark: scheme.matches, ...fields });
@@ -75,12 +88,13 @@
     for (const layer of document.querySelectorAll('body > [data-as-background="website"][inert][aria-hidden="true"]')) {
       layer.remove();
     }
+    for (const host of document.querySelectorAll(`[${textureAttribute}]`)) host.removeAttribute(textureAttribute);
   }
 
   function chooseSheets(css, customCss) {
     if (lastCss?.css === css && lastCss.customCss === customCss
       && styles.every(sheet => document.adoptedStyleSheets.includes(sheet))
-      && styleNodes.every(node => node.isConnected)) return;
+      && styleNodes.every(node => node.isConnected)) return false;
     const inputs = [css, customCss].filter(Boolean);
     try {
       const next = inputs.map(text => {
@@ -112,9 +126,11 @@
       styleNodes = next;
     }
     lastCss = { css, customCss };
+    return true;
   }
 
   function clearSheets() {
+    clearTextures();
     if (styles.length) {
       document.adoptedStyleSheets = document.adoptedStyleSheets.filter(sheet => !styles.includes(sheet));
       styles = [];
@@ -122,6 +138,68 @@
     for (const node of styleNodes) node.remove();
     styleNodes = [];
     lastCss = null;
+  }
+
+  function availableTextureSlot(element) {
+    if (!(element instanceof HTMLElement)
+      || element.matches('html, body, img, input, textarea, select, iframe, video, canvas, object, embed, progress, meter, hr, br')) return null;
+    const style = getComputedStyle(element);
+    if (['none', 'contents', 'inline'].includes(style.display)
+      || style.getPropertyValue('--as-site-texture').trim() !== '1') return null;
+
+    const before = getComputedStyle(element, '::before');
+    const after = getComputedStyle(element, '::after');
+    const unused = pseudo => pseudo.content === 'none' || pseudo.content === 'normal';
+    const slot = unused(before) ? 'before' : unused(after) ? 'after' : null;
+    if (!slot || style.position !== 'static') return slot;
+
+    // A new containing block would reanchor the site's absolutely positioned content.
+    if ([before, after].some(pseudo => !unused(pseudo) && pseudo.position === 'absolute')
+      || [...element.children].some(child => getComputedStyle(child).position === 'absolute')) return null;
+    return `${slot}-static`;
+  }
+
+  function refreshTextures() {
+    if (!textureSelector) return;
+    const matches = new Set(document.querySelectorAll(textureSelector));
+    for (const element of textureHosts) {
+      if (matches.has(element) && element.hasAttribute(textureAttribute)
+        && getComputedStyle(element).getPropertyValue('--as-site-texture').trim() === '1') continue;
+      element.removeAttribute(textureAttribute);
+      textureHosts.delete(element);
+    }
+    // Read the site's layout before writing any attributes that could change it.
+    const layers = [];
+    for (const element of matches) {
+      if (textureHosts.has(element)) continue;
+      const slot = availableTextureSlot(element);
+      if (slot) layers.push([element, slot]);
+    }
+    for (const [element, slot] of layers) {
+      element.setAttribute(textureAttribute, slot);
+      textureHosts.add(element);
+    }
+  }
+
+  function clearTextures() {
+    textureObserver.disconnect();
+    clearTimeout(textureTimer);
+    textureTimer = undefined;
+    for (const element of textureHosts) element.removeAttribute(textureAttribute);
+    textureHosts.clear();
+    textureSelector = '';
+  }
+
+  function applyTextures(selector, sheetsChanged) {
+    if (selector === textureSelector && !sheetsChanged) return;
+    clearTextures();
+    textureSelector = selector;
+    if (!selector) return;
+    refreshTextures();
+    textureObserver.observe(document.documentElement, {
+      childList: true, subtree: true, attributes: true,
+      attributeFilter: ['class', 'id', 'role', 'data-surface', 'data-testid', 'open'],
+    });
   }
 
   function createBackground() {
@@ -354,8 +432,9 @@
 
   function apply(message) {
     if (message.url !== location.href || !document.body) return { ok: false, stale: true };
-    chooseSheets(message.css, message.customCss);
+    const sheetsChanged = chooseSheets(message.css, message.customCss);
     applyBackground(message.hasBackground, message.slideshow);
+    applyTextures(message.textureSelector ?? '', sheetsChanged);
     clearTimeout(previewExpiry);
     if (message.previewUntil) {
       previewExpiry = setTimeout(scheduleRefresh, Math.max(0, message.previewUntil - Date.now()) + 50);

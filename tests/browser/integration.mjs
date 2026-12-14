@@ -354,6 +354,47 @@ for (const kind of matrix === 'all' ? ['chromium', 'firefox'] : [matrix]) {
       await saveState(dashboard, browser.origin, { profiles: [siteProfile] });
     });
 
+    await suite.test('blurs website glass texture separately and preserves native decorations', async () => {
+      const profile = { ...siteProfile, appearanceEnabled: true, appearance: {
+        background: { mode: 'gradient' },
+        glass: { finish: 'aero', blur: 28, backdrop: 9, surfaceOpacity: 0 },
+      } };
+      await saveState(dashboard, browser.origin, { profiles: [profile] });
+      const tileStyle = (property, pseudo = null) => computedStyle(website, '#fixture-tile', property, pseudo);
+      await waitFor('blurred material on the free pseudo-element', async () =>
+        (await tileStyle('filter', '::after')).includes('blur(28px)'));
+      assert.equal(await tileStyle('content', '::before'), '"Native badge"');
+      assert.equal(await tileStyle('pointer-events', '::after'), 'none');
+      assert.equal(await tileStyle('filter'), 'none');
+      assert.match(await tileStyle('backdrop-filter'), /blur\(9px\)/);
+      assert.equal(await tileStyle('background-image'), 'none');
+      assert.equal(await computedStyle(website, '[data-as-background="website"]', 'content', '::after'), 'none');
+      assert.equal(await computedStyle(website, '#fixture-card-with-pseudos', 'content', '::before'), '"Native start"');
+      assert.equal(await computedStyle(website, '#fixture-card-with-pseudos', 'content', '::after'), '"Native end"');
+      assert.notEqual(await computedStyle(website, '#fixture-card-with-pseudos', 'background-image'), 'none');
+
+      await website.evaluate(`(() => {
+        const tile = document.createElement('div');
+        tile.className = 'tile';
+        tile.id = 'late-tile';
+        tile.textContent = 'Late tile';
+        document.querySelector('#page-canvas [role="main"]').append(tile);
+      })()`);
+      await waitFor('blurred texture on newly rendered tile', async () =>
+        (await computedStyle(website, '#late-tile', 'filter', '::before')).includes('blur(28px)'));
+
+      await saveState(dashboard, browser.origin, { profiles: [{ ...profile, appearance: {
+        ...profile.appearance, glass: { ...profile.appearance.glass, blur: 2 },
+      } }] });
+      await waitFor('texture slider updates the layer', async () => (await tileStyle('filter', '::after')).includes('blur(2px)'));
+      assert.match(await tileStyle('backdrop-filter'), /blur\(9px\)/);
+      await saveState(dashboard, browser.origin, { profiles: [siteProfile] });
+      await waitFor('website texture layer cleanup', () => website.evaluate('!document.querySelector("[data-as-website-texture]")'));
+      assert.equal(await tileStyle('content', '::before'), '"Native badge"');
+      assert.equal(await tileStyle('content', '::after'), 'none');
+      assert.equal(await tileStyle('position'), 'static');
+    });
+
     await suite.test('applies independent ChatGPT panels and removes the native white backdrops', async () => {
       const clear = await applyAdapterFixture(dashboard, website, browser.origin, 'chatgpt.com', {
         background: { mode: 'gradient' },
@@ -574,7 +615,7 @@ if (matrix !== 'firefox') {
     assert.equal(await computedStyle(duck, wallpaper, 'content', '::after'), '"legacy glass"');
     const appearance = {
       background: { mode: 'gradient' }, syncSurfaces: false,
-      glass: { finish: 'aero', surfaceOpacity: 100 },
+      glass: { finish: 'aero', blur: 28, backdrop: 9, surfaceOpacity: 100 },
     };
     await saveState(dashboard, browser.origin, { profiles: [
       { id: 'duck-fixture', kind: 'domain', pattern: duckHost, appearance: {
@@ -622,7 +663,9 @@ if (matrix !== 'firefox') {
     assert.equal(await computedStyle(chat, assistant, 'background-color'), 'rgb(39, 55, 72)');
     assert.equal(await computedStyle(chat, assistant + ' p', 'color'), 'rgb(248, 244, 255)');
     assert.equal(await computedStyle(chat, '[data-composer-radius-variant]', 'background-color'), 'rgb(42, 98, 72)');
+    assert.match(await computedStyle(chat, '[data-composer-radius-variant]', 'filter', '::before'), /blur\(28px\)/);
     assert.equal(await computedStyle(chat, '[data-composer-body]', 'background-color'), 'rgba(0, 0, 0, 0)');
+    assert.equal(await computedStyle(chat, '[data-composer-body]', 'backdrop-filter'), 'none');
     assert.equal(await computedStyle(chat, '[data-app-shell-fade]', 'background-image'), 'none');
     assert.equal(await computedStyle(chat, '.composer-backdrop', 'background-image', '::before'), 'none');
     await chat.click('#codex-prompt');

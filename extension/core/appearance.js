@@ -141,7 +141,7 @@ function shadowsFor(appearance, glass, outline) {
 }
 
 function surfaceRules(appearance, selector, {
-  name, important, decorative, websiteLayout, assetURL, bundledURL, imageStyle, inheritPalette,
+  name, important, decorative, websiteLayout, websiteTextures, assetURL, bundledURL, imageStyle, inheritPalette,
 }) {
   const { colors, border, typography, scheme, autoContrast, background } = appearance;
   const glass = surfaceGlass(appearance, name);
@@ -161,6 +161,8 @@ function surfaceRules(appearance, selector, {
   const enableBorder = !underWallpaper && border.style !== "off" && border.width > 0;
   const striped = border.style === "gradient" && enableBorder;
   const drawOverlay = decorative && pattern && name !== "input";
+  const siteTexture = websiteTextures && pattern && !["input", "main", "conversation"].includes(name)
+    && (glass.blur > 0 || glass.saturation !== 100);
   const fields = [
     ["--as-radius", `${border.radius}px`], ["--as-surface", tone],
     ["--as-surface-fill", fill], ["--as-surface-ink", ink], ["color", ink], ["background-color", fill],
@@ -168,6 +170,7 @@ function surfaceRules(appearance, selector, {
     ["border-style", enableBorder ? "solid" : "none"],
     ["border-color", striped ? "transparent" : outline],
   ];
+  if (websiteTextures) fields.push(["--as-site-texture", siteTexture ? "1" : "0"]);
   // Disable effect layers when no backdrop is available and keep replaced controls sharp.
   const backdrop = name !== "input" && name !== "button" ? glass.backdrop : 0;
   if (backdrop && glass.surfaceOpacity < 100 && !underWallpaper) {
@@ -203,12 +206,24 @@ function surfaceRules(appearance, selector, {
   }
 
   const rules = [rule(scope, fields)];
-  if (drawOverlay) {
+  if (drawOverlay || siteTexture) {
     const pseudo = materialOverlay(pattern, glass, true).map(field => {
       const separator = field.indexOf(":");
       return [field.slice(0, separator), field.slice(separator + 1)];
     });
-    rules.push(rule(scope, [["isolation", "isolate"]]), rule(`${scope}::before`, pseudo));
+    if (drawOverlay) {
+      rules.push(rule(scope, [["isolation", "isolate"]]), rule(`${scope}::before`, pseudo));
+    } else {
+      websiteTextures.add(scope);
+      const mark = "data-as-website-texture";
+      const before = `${scope}:where([${mark}^="before"])::before`;
+      const after = `${scope}:where([${mark}^="after"])::after`;
+      rules.push(
+        rule(`${scope}:where([${mark}])`, [["isolation", "isolate"], ["background-image", "none"]]),
+        rule(`${scope}:where([${mark}$="-static"])`, [["position", "relative"], ["inset", "auto"]]),
+        rule(`${before},${after}`, [["display", "block"], ...pseudo]),
+      );
+    }
   }
   if (name === "button" && border.hover) {
     rules.push(rule(scope, [["transition", `border-color ${border.duration}ms ease,box-shadow ${border.duration}ms ease`]]));
@@ -227,18 +242,18 @@ function surfaceRules(appearance, selector, {
 
 export function surfaceCSS(value, selector, {
   name = "panel", assetURL = () => null, bundledURL = bundledAssetURL,
-  important = false, decorative = !important, websiteLayout = false,
+  important = false, decorative = !important, websiteLayout = false, websiteTextures,
 } = {}) {
   const appearance = normalizeAppearance(value);
   return [
     fontRules(appearance, assetURL, bundledURL),
-    surfaceRules(appearance, selector, { name, assetURL, bundledURL, important, decorative, websiteLayout }),
+    surfaceRules(appearance, selector, { name, assetURL, bundledURL, important, decorative, websiteLayout, websiteTextures }),
   ].filter(Boolean).join("\n");
 }
 
 export function appearanceCSS(value, {
   root = ":root", surfaces = {}, assetURL = () => null, bundledURL = bundledAssetURL,
-  important = false, slideIndex = 0, includeBackground = true, includeRoot = true, websiteLayout = false,
+  important = false, slideIndex = 0, includeBackground = true, includeRoot = true, websiteLayout = false, websiteTextures,
   backgroundSelector = "[data-as-background]", backgroundPosition = "fixed", decorative = !important,
 } = {}) {
   const appearance = normalizeAppearance(value);
@@ -260,7 +275,7 @@ export function appearanceCSS(value, {
   for (const [name, selector] of Object.entries(surfaces)) {
     if (!selector) continue;
     result.push(surfaceRules(appearance, selector, {
-      name, assetURL, bundledURL, imageStyle, important, decorative, websiteLayout, inheritPalette: true,
+      name, assetURL, bundledURL, imageStyle, important, decorative, websiteLayout, websiteTextures, inheritPalette: true,
     }));
   }
   if (imageVars.size) result.push(rule(root, Array.from(imageVars)));

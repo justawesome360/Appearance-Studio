@@ -80,7 +80,10 @@ export function chatGPTStyles(hasWallpaper, customConversation) {
     --composer-layout-surface-background:var(--as-surface-fill)!important;
     --composer-layout-surface-fill:var(--as-surface-fill)!important;
   }
-  ${codex} ${codexComposerFrame} [data-composer-body]{background-color:transparent!important}
+  ${codex} ${codexComposerFrame} [data-composer-body]{
+    background-color:transparent!important;
+    -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+  }
   :is(${composer}) #prompt-textarea{background-color:transparent!important;color:inherit!important}
   ${hasWallpaper ? `
     ${customConversation ? '' : ':is(#thread, main){background-color:transparent!important;background-image:none!important}'}
