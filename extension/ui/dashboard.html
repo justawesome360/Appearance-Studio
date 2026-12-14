@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Appearance Studio</title>
+  <link rel="stylesheet" href="ui.css">
+  <script type="module" src="dashboard.js"></script>
+</head>
+<body class="dashboard">
+  <a class="skip-link" href="#workspace">Skip to content</a>
+  <aside class="sidebar" data-as-surface="sidebar">
+    <a class="brand" href="#overview">
+      <span class="brand-icon"><span class="icon" aria-hidden="true">auto_awesome</span></span>
+      <span>Appearance <strong>Studio</strong></span>
+    </a>
+    <nav id="main-nav" aria-label="Studio" data-as-surface="nav">
+      <a class="nav-link" href="#overview" aria-current="page"><span class="icon" aria-hidden="true">space_dashboard</span>Overview</a>
+      <a class="nav-link" href="#profiles"><span class="icon" aria-hidden="true">language</span>Website profiles</a>
+      <a class="nav-link" href="#themes"><span class="icon" aria-hidden="true">grid_view</span>Theme gallery</a>
+      <a class="nav-link" href="#appearance"><span class="icon" aria-hidden="true">tune</span>Appearance</a>
+      <a class="nav-link" href="#layout"><span class="icon" aria-hidden="true">dashboard_customize</span>Layout</a>
+      <a class="nav-link" href="#css"><span class="icon" aria-hidden="true">code</span>Custom CSS</a>
+      <div class="nav-divider"></div>
+      <a class="nav-link" href="#privacy"><span class="icon" aria-hidden="true">shield</span>Privacy &amp; permissions</a>
+      <a class="nav-link" href="#backup"><span class="icon" aria-hidden="true">backup</span>Import &amp; export</a>
+    </nav>
+    <a class="local-note" href="#privacy">
+      <span class="icon" aria-hidden="true">lock</span>
+      <span><strong>Local by design</strong><small>Stored on this device</small></span>
+    </a>
+  </aside>
+  <div class="app">
+    <header class="topbar" data-as-surface="nav">
+      <div class="breadcrumb"><span>Studio</span><span aria-hidden="true" class="icon">chevron_right</span><strong id="breadcrumb">Overview</strong></div>
+      <label class="switch-label" title="Enable or pause all website appearance profiles">
+        <span class="status-dot"></span><span>Website styling</span>
+        <input class="switch" type="checkbox" role="switch" id="global-toggle" checked>
+      </label>
+    </header>
+    <main id="workspace" class="workspace" tabindex="-1" aria-busy="true">
+      <div class="loading" role="status">Loading the studio…</div>
+    </main>
+  </div>
+  <dialog id="modal" data-as-surface="dialog"><div id="modal-content"></div></dialog>
+  <div id="notification" role="status" aria-live="polite" data-as-surface="toast" hidden></div>
+</body>
+</html>

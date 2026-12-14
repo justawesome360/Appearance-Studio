@@ -1,0 +1,381 @@
+// Isolated, top-frame bridge. Runs only after a matching granted host is found.
+(() => {
+  const key = Symbol.for('appearance-studio.site-bridge');
+  if (globalThis[key]) return;
+
+  const api = globalThis.browser ?? globalThis.chrome;
+  const scheme = matchMedia('(prefers-color-scheme: dark)');
+  const assetPattern = /^data:image\/(?:png|jpeg|webp|gif|avif);base64,[A-Za-z0-9+/]+={0,2}$/;
+  const bookmark = { href: location.href };
+  let styles = [];
+  let styleNodes = [];
+  let lastCss = null;
+  let background;
+  let slideshow;
+  let refreshTimer;
+  let previewExpiry;
+  let picker;
+
+  function send(action, fields) {
+    return api.runtime.sendMessage({ channel: 'as-page', action, dark: scheme.matches, ...fields });
+  }
+
+  function scheduleRefresh() {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(async () => {
+      try {
+        const result = await send('synchronize');
+        if (!result?.ok) {
+          clearSheets();
+          stopBackground();
+        }
+      } catch {
+        dispose();
+      }
+    }, 20);
+  }
+
+  function navigationChanged() {
+    if (bookmark.href === location.href) return;
+    bookmark.href = location.href;
+    scheduleRefresh();
+  }
+
+  function chooseSheets(css, customCss) {
+    if (lastCss?.css === css && lastCss.customCss === customCss
+      && styles.every(sheet => document.adoptedStyleSheets.includes(sheet))
+      && styleNodes.every(node => node.isConnected)) return;
+    const inputs = [css, customCss].filter(Boolean);
+    try {
+      const next = inputs.map(text => {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(text);
+        return sheet;
+      });
+      const current = document.adoptedStyleSheets.filter(sheet => !styles.includes(sheet));
+      document.adoptedStyleSheets = [...current, ...next];
+      styles = next;
+      for (const node of styleNodes) node.remove();
+      styleNodes = [];
+    } catch (error) {
+      // Some browsers reject adopting a stylesheet from the isolated realm.
+      // A regular stylesheet stays removable even after host access is revoked.
+      const next = inputs.map(text => {
+        const node = document.createElement('style');
+        node.textContent = text;
+        return node;
+      });
+      document.documentElement.append(...next);
+      if (next.some(node => !node.sheet)) {
+        for (const node of next) node.remove();
+        throw new Error(`This page did not allow the stylesheet. (${error.name})`);
+      }
+      clearSheets();
+      styleNodes = next;
+    }
+    lastCss = { css, customCss };
+  }
+
+  function clearSheets() {
+    if (styles.length) {
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter(sheet => !styles.includes(sheet));
+      styles = [];
+    }
+    for (const node of styleNodes) node.remove();
+    styleNodes = [];
+    lastCss = null;
+  }
+
+  function createBackground() {
+    if (background?.isConnected && background.childElementCount === 2) return background;
+    background?.remove();
+    const layer = document.createElement('div');
+    layer.dataset.asBackground = 'website';
+    layer.inert = true;
+    layer.setAttribute('aria-hidden', 'true');
+    layer.style.setProperty('pointer-events', 'none', 'important');
+    for (const number of ['0', '1']) {
+      const image = document.createElement('div');
+      image.dataset.asWallpaper = number;
+      image.style.setProperty('pointer-events', 'none', 'important');
+      layer.append(image);
+    }
+    document.body.prepend(layer);
+    background = layer;
+    return layer;
+  }
+
+  function stopSlideshow() {
+    if (!slideshow) return;
+    clearTimeout(slideshow.timer);
+    slideshow.sequence += 1;
+    slideshow = null;
+  }
+
+  function stopBackground() {
+    stopSlideshow();
+    background?.remove();
+    background = null;
+  }
+
+  function planSlide() {
+    if (!slideshow) return;
+    clearTimeout(slideshow.timer);
+    if (!document.hidden && slideshow.ids.length > 1) {
+      slideshow.timer = setTimeout(() => changeSlide(slideshow.index + 1), slideshow.interval * 1000);
+    }
+  }
+
+  async function changeSlide(index) {
+    const current = slideshow;
+    if (!current || document.hidden) return false;
+    clearTimeout(current.timer);
+    const sequence = ++current.sequence;
+    const { ids } = current;
+    current.index = (index + ids.length) % ids.length;
+    let result;
+    try {
+      result = await send('slide', { id: ids[current.index] });
+    } catch {
+      result = null;
+    }
+    if (slideshow !== current || sequence !== current.sequence) return false;
+    if (document.hidden || !result?.ok || !assetPattern.test(result.result ?? '')) {
+      planSlide();
+      return false;
+    }
+    const target = current.active === 0 ? 1 : 0;
+    const [first, second] = background.children;
+    const layers = [first, second];
+    if (!background.isConnected || !first || !second) {
+      scheduleRefresh();
+      return false;
+    }
+    layers[target].style.setProperty('--as-wallpaper-url', `url("${result.result}")`, 'important');
+    layers[target].style.setProperty('--as-wallpaper-opacity', '1', 'important');
+    layers[current.active].style.setProperty('--as-wallpaper-opacity', '0', 'important');
+    current.active = target;
+    current.loaded = true;
+    planSlide();
+    return true;
+  }
+
+  function applyBackground(hasBackground, configuration) {
+    if (!hasBackground) {
+      stopBackground();
+      return;
+    }
+    const oldBackground = background;
+    const layer = createBackground();
+    const configurationKey = configuration ? JSON.stringify(configuration) : null;
+    if (configurationKey && oldBackground === layer && slideshow?.configurationKey === configurationKey) return;
+    stopSlideshow();
+    for (const child of layer.children) {
+      child.style.setProperty('--as-wallpaper-url', configurationKey ? 'none' : 'initial', 'important');
+      child.style.setProperty('--as-wallpaper-opacity', configurationKey ? '0' : 'initial', 'important');
+    }
+    if (!configurationKey) return;
+    const ids = [...configuration.ids];
+    if (configuration.shuffle) {
+      for (let index = ids.length - 1; index > 0; index--) {
+        const other = Math.floor(Math.random() * (index + 1));
+        [ids[index], ids[other]] = [ids[other], ids[index]];
+      }
+    }
+    slideshow = { ids, configurationKey, interval: configuration.interval, index: 0, active: 1, sequence: 0 };
+    void changeSlide(0);
+  }
+
+  function onVisibility() {
+    if (document.hidden) {
+      if (slideshow) clearTimeout(slideshow.timer);
+      return;
+    }
+    if (slideshow?.loaded) planSlide();
+    else if (slideshow) void changeSlide(slideshow.index);
+    navigationChanged();
+  }
+
+  function onPageShow(event) {
+    if (event.persisted) scheduleRefresh();
+  }
+
+  function structuralSelector(element) {
+    const sections = [];
+    for (let current = element; current && current !== document.body; current = current.parentElement) {
+      const name = current.localName;
+      if (!/^[a-z][a-z0-9-]{0,39}$/.test(name) || sections.length === 19) return null;
+      let position = 1;
+      for (let sibling = current.previousElementSibling; sibling; sibling = sibling.previousElementSibling) {
+        if (sibling.localName === name) position += 1;
+        if (position > 999999) return null;
+      }
+      sections.unshift(`${name}:nth-of-type(${position})`);
+    }
+    return ['body', ...sections].join(' > ');
+  }
+
+  function renderPickerBox(box, rectangle) {
+    box.style.setProperty('inset', 'auto', 'important');
+    box.style.setProperty('left', `${rectangle.left}px`, 'important');
+    box.style.setProperty('top', `${rectangle.top}px`, 'important');
+    box.style.setProperty('width', `${rectangle.width}px`, 'important');
+    box.style.setProperty('height', `${rectangle.height}px`, 'important');
+  }
+
+  function startPicker() {
+    picker?.finish(null);
+    return new Promise(resolve => {
+      const overlay = document.createElement('div');
+      overlay.setAttribute('aria-hidden', 'true');
+      overlay.inert = true;
+      const hint = document.createElement('div');
+      hint.textContent = 'Select a website element · Esc to cancel';
+      for (const [property, value] of Object.entries({
+        position: 'fixed', bottom: '16px', left: '16px', display: 'block',
+        padding: '8px 12px', background: '#211436', color: '#fff',
+        font: '14px/1.5 system-ui', 'border-radius': '8px',
+        'z-index': '2147483647', 'pointer-events': 'none',
+      })) hint.style.setProperty(property, value, 'important');
+      const box = document.createElement('div');
+      for (const [property, value] of Object.entries({
+        position: 'fixed', display: 'none', outline: '2px solid #6c45ec',
+        background: 'rgb(108 69 236 / .12)', 'z-index': '2147483647',
+        'pointer-events': 'none', 'box-sizing': 'border-box',
+      })) box.style.setProperty(property, value, 'important');
+      overlay.style.setProperty('pointer-events', 'none', 'important');
+      overlay.append(hint, box);
+      document.body.append(overlay);
+      let frame = 0;
+      let pickedSelector = null;
+      let fallback;
+      const timeout = setTimeout(() => finish(null), 25_000);
+
+      function finish(selector) {
+        if (picker?.finish !== finish) return;
+        picker = null;
+        clearTimeout(timeout);
+        clearTimeout(fallback);
+        cancelAnimationFrame(frame);
+        window.removeEventListener('pointermove', move, true);
+        window.removeEventListener('pointerdown', down, true);
+        window.removeEventListener('click', click, true);
+        window.removeEventListener('keydown', keydown, true);
+        overlay.remove();
+        resolve(selector);
+      }
+
+      function eligible(event) {
+        const element = event.target;
+        return event.isTrusted && element instanceof Element && document.body.contains(element)
+          && !overlay.contains(element) && !background?.contains(element);
+      }
+
+      function move(event) {
+        if (!eligible(event) || frame) return;
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          const rectangle = event.target.getBoundingClientRect();
+          box.style.setProperty('display', rectangle.width && rectangle.height ? 'block' : 'none', 'important');
+          renderPickerBox(box, rectangle);
+        });
+      }
+
+      function down(event) {
+        if (event.button !== 0 || !eligible(event)) return;
+        const selector = structuralSelector(event.target);
+        if (!selector) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        pickedSelector = selector;
+        clearTimeout(fallback);
+        fallback = setTimeout(() => finish(pickedSelector), 450);
+      }
+
+      function click(event) {
+        if (!event.isTrusted || !pickedSelector) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        finish(pickedSelector);
+      }
+
+      function keydown(event) {
+        if (!event.isTrusted || event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        finish(null);
+      }
+
+      picker = { finish };
+      window.addEventListener('pointermove', move, { capture: true, passive: true });
+      window.addEventListener('pointerdown', down, true);
+      window.addEventListener('click', click, true);
+      window.addEventListener('keydown', keydown, true);
+    });
+  }
+
+  function apply(message) {
+    if (message.url !== location.href || !document.body) return { ok: false, stale: true };
+    chooseSheets(message.css, message.customCss);
+    applyBackground(message.hasBackground, message.slideshow);
+    clearTimeout(previewExpiry);
+    if (message.previewUntil) {
+      previewExpiry = setTimeout(scheduleRefresh, Math.max(0, message.previewUntil - Date.now()) + 50);
+    }
+    return { ok: true };
+  }
+
+  function receive(message, sender, respond) {
+    if (sender.id !== api.runtime.id || sender.tab || message?.channel !== 'as-bridge') return false;
+    if (message.action === 'status') respond({ ok: true, dark: scheme.matches, url: location.href });
+    if (message.action === 'apply') {
+      try {
+        respond(apply(message));
+      } catch (error) {
+        stopBackground();
+        clearSheets();
+        respond({ ok: false, error: error.message });
+      }
+    }
+    if (message.action === 'clear') {
+      dispose();
+      respond({ ok: true });
+    }
+    if (message.action === 'pick') {
+      startPicker().then(selector => respond({ ok: true, selector }));
+      return true;
+    }
+    if (message.action === 'step' && slideshow) {
+      changeSlide(slideshow.index + message.offset).then(
+        result => respond({ ok: true, result }), () => respond({ ok: false }),
+      );
+      return true;
+    }
+    return false;
+  }
+
+  function dispose() {
+    clearTimeout(refreshTimer);
+    clearTimeout(previewExpiry);
+    clearSheets();
+    stopBackground();
+    picker?.finish(null);
+    scheme.removeEventListener('change', scheduleRefresh);
+    document.removeEventListener('visibilitychange', onVisibility);
+    window.removeEventListener('pageshow', onPageShow);
+    window.removeEventListener('popstate', navigationChanged);
+    window.removeEventListener('hashchange', navigationChanged);
+    globalThis.navigation?.removeEventListener('currententrychange', navigationChanged);
+    api.runtime.onMessage.removeListener(receive);
+    delete globalThis[key];
+  }
+
+  globalThis[key] = true;
+  api.runtime.onMessage.addListener(receive);
+  scheme.addEventListener('change', scheduleRefresh);
+  document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('pageshow', onPageShow);
+  window.addEventListener('popstate', navigationChanged);
+  window.addEventListener('hashchange', navigationChanged);
+  globalThis.navigation?.addEventListener('currententrychange', navigationChanged);
+})();

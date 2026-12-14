@@ -1,0 +1,126 @@
+import { appearanceCSS, backgroundCSS, surfaceCSS, surfaceGlass } from '../core/appearance.js';
+import { readAssetURL, readBundledURL } from '../core/assets.js';
+import { validateCSS } from '../core/css-security.js';
+import { resolveAppearance } from '../core/schedule.js';
+import { chatGPTTokens, isChatGPT } from './adapters/chatgpt.js';
+import { surfacesFor } from './adapters/index.js';
+import { matchProfiles, safeSelector } from './profiles.js';
+
+const backdropSelector = '[data-as-background="website"]';
+const maxGeneratedLength = 24_000_000;
+const maxElementOverrides = 96;
+const maxAssetLength = 18_000_000;
+
+export function selectionFor(state, url, dark, preview) {
+  const profiles = preview
+    ? [...state.profiles.filter(profile => profile.id !== preview.id), preview]
+    : state.profiles;
+  const active = state.enabled ? matchProfiles(profiles, url.href) : [];
+  const effective = active.findLast(profile => profile.appearanceEnabled);
+  const appearance = effective
+    ? resolveAppearance(effective.appearance, effective.schedule, state.themes, dark)
+    : null;
+  return { active, appearance, websiteLayout: effective?.websiteLayout ?? false };
+}
+
+function backgroundLayer(appearance) {
+  return Boolean(appearance && (appearance.background.mode !== 'original'
+    || surfaceGlass(appearance, 'main').finish !== 'off'));
+}
+
+function generatedCSS(elements, appearance, websiteLayout, url, resources) {
+  const options = { ...resources, important: true, websiteLayout };
+  const selectors = { ...surfacesFor(url) };
+  const background = appearance?.background;
+  const hasWallpaper = background && background.mode !== 'original';
+  const pieces = [];
+  if (appearance) {
+    if (!hasWallpaper) {
+      delete selectors.main;
+      if (!Object.hasOwn(appearance.surfaces, 'conversation')) delete selectors.conversation;
+    }
+    pieces.push(appearanceCSS(appearance, {
+      ...options, root: 'html', surfaces: selectors, includeBackground: false,
+    }));
+    if (isChatGPT(url)) pieces.push(chatGPTTokens(hasWallpaper));
+    if (backgroundLayer(appearance)) {
+      // Keep wallpaper filters behind the page. Existing text and controls remain in
+      // their natural painting order and never become descendants of the wallpaper.
+      pieces.push(hasWallpaper
+        ? 'body{isolation:isolate;background:transparent!important}'
+        : 'body{isolation:isolate}');
+      pieces.push(backgroundCSS(appearance, {
+        ...options, selector: backdropSelector,
+        ...(background.mode === 'slideshow' ? { slides: [] } : {}),
+      }));
+    }
+  }
+  for (const element of elements) {
+    const selector = safeSelector(element.selector);
+    if (selector) pieces.push(surfaceCSS(element.appearance, selector, options));
+  }
+  return pieces.join('\n');
+}
+
+async function loadURLs(keys, reader) {
+  const urls = new Map();
+  let length = 0;
+  for (const key of keys) {
+    const url = await reader(key).catch(() => null);
+    if (url && length + url.length <= maxAssetLength) {
+      urls.set(key, url);
+      length += url.length;
+    }
+    if (length >= maxAssetLength) break;
+  }
+  return urls;
+}
+
+export async function renderWebsite(state, url, dark, preview) {
+  const { active, appearance, websiteLayout } = selectionFor(state, url, dark, preview);
+  if (!active.length) return null;
+  const elements = active.flatMap(profile => profile.elements).slice(-maxElementOverrides);
+  const generate = resources => generatedCSS(elements, appearance, websiteLayout, url, resources);
+  const localKeys = new Set();
+  const bundledKeys = new Set();
+  generate({
+    assetURL: key => { if (key) localKeys.add(key); return null; },
+    bundledURL: key => { if (key) bundledKeys.add(key); return null; },
+  });
+  const [local, bundled] = await Promise.all([
+    loadURLs(localKeys, readAssetURL), loadURLs(bundledKeys, readBundledURL),
+  ]);
+  let css = generate({
+    assetURL: key => local.get(key) ?? null,
+    bundledURL: key => bundled.get(key) ?? null,
+  });
+  // Large sets of custom element textures can exceed browser message budgets.
+  // Preserve the theme and effect settings with their CSS-only fallback.
+  if (css.length > maxGeneratedLength) {
+    const budget = maxGeneratedLength / 2;
+    const underBudget = value => value && value.length <= budget ? value : null;
+    css = generate({
+      assetURL: () => null,
+      bundledURL: key => underBudget(bundled.get(key)),
+    });
+  }
+  if (css.length > maxGeneratedLength) {
+    css = generate({ assetURL: () => null, bundledURL: () => null });
+  }
+
+  const customPieces = [];
+  for (const profile of active) {
+    if (!profile.css) continue;
+    const validated = validateCSS(profile.css);
+    if (validated.ok) customPieces.push(validated.css);
+  }
+  const background = appearance?.background;
+  return {
+    css,
+    customCss: customPieces.join('\n'),
+    hasBackground: backgroundLayer(appearance),
+    slideshow: background?.mode === 'slideshow' && background.slides.length ? {
+      ids: background.slides, interval: background.interval, shuffle: background.shuffle,
+    } : null,
+  };
+}

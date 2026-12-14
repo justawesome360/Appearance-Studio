@@ -1,0 +1,19 @@
+:root {
+  --text-primary: rgb(43 62 81);
+  --sidebar-surface-primary: rgb(232 237 241);
+}
+body {
+  background: white;
+  color: var(--text-primary);
+  font: 16px/1.5 system-ui, sans-serif;
+  margin: 2rem;
+}
+.fixture-target {
+  color: rgb(34 68 102);
+}
+#stage-slideover-sidebar {
+  background-color: var(--sidebar-surface-primary);
+}
+textarea {
+  min-height: 4rem;
+}

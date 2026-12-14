@@ -1,0 +1,485 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { test } from 'node:test';
+import { startChromium } from './chromium.mjs';
+import { startFirefox } from './firefox.mjs';
+import { waitFor } from './harness.mjs';
+import { checkEditors } from './editors.mjs';
+
+const dist = fileURLToPath(new URL('../../dist/', import.meta.url));
+const [html, css] = await Promise.all([
+  readFile(new URL('./fixtures/site.html', import.meta.url)),
+  readFile(new URL('./fixtures/site.css', import.meta.url)),
+]);
+const matrix = process.env.STUDIO_BROWSER ?? 'chromium';
+const hosts = ['http://localhost/*'];
+const colors = {
+  original: 'rgb(34, 68, 102)',
+  domain: 'rgb(27, 88, 167)',
+  page: 'rgb(111, 39, 171)',
+};
+const getColor = 'getComputedStyle(document.querySelector(".fixture-target")).color';
+const webext = '(globalThis.browser ?? chrome)';
+
+async function startFixture() {
+  const resourceLoads = [];
+  const server = createServer((request, response) => {
+    if (request.url === '/fixture.css') {
+      response.writeHead(200, { 'Content-Type': 'text/css' }).end(css);
+    } else if (request.url === '/forbidden.png') {
+      resourceLoads.push(request.url);
+      response.writeHead(404).end();
+    } else if (request.url === '/favicon.ico') {
+      response.writeHead(404).end();
+    } else {
+      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(html);
+    }
+  });
+  await new Promise((resolve, reject) => server.listen(0, '127.0.0.1', resolve).on('error', reject));
+  return { root: 'http://localhost:' + server.address().port, server, resourceLoads };
+}
+
+function moduleCall(origin, path, expression) {
+  return `(async () => {
+    const module = await import(${JSON.stringify(origin + path)});
+    return ${expression};
+  })()`;
+}
+
+async function readState(dashboard, origin) {
+  return dashboard.evaluate(moduleCall(origin, '/core/state.js', 'module.getState()'));
+}
+
+async function saveState(dashboard, origin, patch) {
+  return dashboard.evaluate(moduleCall(origin, '/core/state.js', `module.saveState(${JSON.stringify(patch)})`));
+}
+
+async function expectColor(page, color) {
+  let last;
+  try {
+    await waitFor('fixture heading color ' + color, async () => (last = await page.evaluate(getColor)) === color, 12000);
+  } catch (error) {
+    throw new Error(`Fixture color was ${last}, expected ${color}`, { cause: error });
+  }
+}
+
+async function grant(browser, dashboard) {
+  if (browser.grantHost) {
+    assert.equal(await browser.grantHost(dashboard, hosts), true);
+    return;
+  }
+  // Gecko's temporary test profile auto-accepts permission prompts. Trigger the
+  // production API from a real click to exercise its user activation requirement.
+  await dashboard.evaluate(`(() => {
+    const grant = document.createElement('button');
+    grant.id = 'integration-grant';
+    grant.textContent = 'Grant localhost';
+    grant.addEventListener('click', () => ${webext}.permissions.request({ origins: ${JSON.stringify(hosts)} }));
+    document.body.prepend(grant);
+  })()`);
+  await dashboard.click('#integration-grant');
+  await dashboard.evaluate('document.querySelector("#integration-grant").remove()');
+}
+
+async function install(kind) {
+  if (kind === 'firefox') return startFirefox({
+    binary: process.env.FIREFOX_BIN || '/usr/bin/firefox',
+    geckodriver: process.env.GECKODRIVER_BIN || 'geckodriver',
+    extensionDir: join(dist, 'firefox'),
+    addonPackage: join(dist, 'appearance-studio-firefox.zip'),
+  });
+  const profile = await mkdtemp(join(tmpdir(), 'appearance-studio-chromium-'));
+  try {
+    const browser = await startChromium({
+      binary: process.env.CHROMIUM_BIN || '/usr/bin/chromium',
+      profile,
+      extensionDir: join(dist, 'chromium'),
+      sandbox: process.env.STUDIO_CHROMIUM_NO_SANDBOX !== '1',
+    });
+    return { ...browser, close: async () => {
+      await browser.close();
+      await rm(profile, { recursive: true, force: true });
+    } };
+  } catch (error) {
+    await rm(profile, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+for (const kind of matrix === 'all' ? ['chromium', 'firefox'] : [matrix]) {
+  if (!['chromium', 'firefox'].includes(kind)) throw new Error('STUDIO_BROWSER must be chromium, firefox, or all.');
+
+  test(kind + ' installs an isolated build and customizes a website', async (suite) => {
+    const fixture = await startFixture();
+    suite.after(() => { fixture.server.closeAllConnections(); fixture.server.close(); });
+    const browser = await install(kind);
+    suite.after(() => browser.close());
+    suite.diagnostic(browser.version);
+    const dashboard = await browser.open(browser.origin + '/ui/dashboard.html');
+    const website = await browser.open(fixture.root + '/home');
+    const permissions = () => dashboard.evaluate(`${webext}.permissions.getAll()`);
+    const siteProfile = {
+      id: 'fixture-site', name: 'Fixture site', kind: 'url-prefix', pattern: fixture.root + '/',
+      enabled: true, appearanceEnabled: false,
+      css: '.fixture-target { color: rgb(27, 88, 167) !important }',
+    };
+    const pageProfile = {
+      ...siteProfile, id: 'fixture-page', name: 'Fixture page', kind: 'url',
+      pattern: fixture.root + '/inside',
+      css: '.fixture-target { color: rgb(111, 39, 171) !important }',
+    };
+    const fixtureTabId = () => dashboard.evaluate(`${webext}.tabs.query({}).then(tabs => tabs.find(tab => tab.url?.startsWith(${JSON.stringify(fixture.root)}))?.id)`);
+    let imageId;
+    let secondImageId;
+
+    await suite.test('installs with zero granted website origins and leaves original styling intact', async () => {
+      assert.deepEqual((await permissions()).origins ?? [], []);
+      await saveState(dashboard, browser.origin, { profiles: [siteProfile, pageProfile] });
+      assert.equal((await readState(dashboard, browser.origin)).profiles.length, 2);
+      await expectColor(website, colors.original);
+    });
+
+    await suite.test('applies granted profile CSS and responds to same-document history changes', async () => {
+      await grant(browser, dashboard);
+      await waitFor('localhost permission', async () => (await permissions()).origins.includes(hosts[0]));
+      await expectColor(website, colors.domain);
+      const identity = await website.evaluate('window.fixtureIdentity = crypto.randomUUID()');
+      await website.evaluate('history.pushState({}, "", "/inside")');
+      await expectColor(website, colors.page);
+      await website.evaluate('history.pushState({}, "", "/outside")');
+      await expectColor(website, colors.domain);
+      assert.equal(await website.evaluate('window.fixtureIdentity'), identity);
+    });
+
+    await suite.test('live preview swaps and restores injected CSS', async () => {
+      const tabId = await fixtureTabId();
+      assert.ok(Number.isInteger(tabId));
+      await dashboard.evaluate(moduleCall(browser.origin, '/site/client.js',
+        `module.previewWebsite(${tabId}, ${JSON.stringify({
+          ...siteProfile, css: '.fixture-target { color: rgb(111, 39, 171) !important }',
+        })})`));
+      await expectColor(website, colors.page);
+      await dashboard.evaluate(moduleCall(browser.origin, '/site/client.js', `module.clearWebsitePreview(${tabId})`));
+      await expectColor(website, colors.domain);
+    });
+
+    await suite.test('picks an element and applies an appearance override without changing another control', async () => {
+      const tabId = await fixtureTabId();
+      await dashboard.evaluate(moduleCall(browser.origin, '/site/client.js',
+        `(() => {
+          window.pickerResult = { pending: true };
+          module.pickElement(${tabId}).then(
+            selector => { window.pickerResult = { selector }; },
+            error => { window.pickerResult = { error: error.message }; },
+          );
+          return true;
+        })()`));
+      await waitFor('element picker', () => website.evaluate('document.body.textContent.includes("Esc to cancel")'));
+      await website.click('#page-header button');
+      const result = await waitFor('element selector', () => dashboard.evaluate('window.pickerResult.pending ? null : window.pickerResult'));
+      assert.equal(result.error, undefined);
+      assert.equal(await website.evaluate(`document.querySelector(${JSON.stringify(result.selector)}).textContent`), 'Header button');
+      const buttonColor = 'getComputedStyle(document.querySelector("#page-header button")).color';
+      const originalColor = await website.evaluate(buttonColor);
+      await saveState(dashboard, browser.origin, { profiles: [{
+        ...siteProfile,
+        elements: [{ id: 'fixture-element', selector: result.selector, appearance: {
+          colors: { panel: '#ffffff', text: '#24476a' }, glass: { surfaceOpacity: 100 },
+        } }],
+      }] });
+      await waitFor('picked element appearance', async () => (await website.evaluate(buttonColor)) === 'rgb(36, 71, 106)');
+      await expectColor(website, colors.domain);
+      await saveState(dashboard, browser.origin, { profiles: [siteProfile] });
+      await waitFor('original element appearance', async () => (await website.evaluate(buttonColor)) === originalColor);
+    });
+
+    await suite.test('rejects an external CSS resource and removes styles when disabled', async () => {
+      await saveState(dashboard, browser.origin, {
+        profiles: [{ ...siteProfile, css: `.fixture-target { background-image: url("${fixture.root}/forbidden.png") }` }],
+      });
+      await expectColor(website, colors.original);
+      assert.deepEqual(fixture.resourceLoads, []);
+      await saveState(dashboard, browser.origin, { profiles: [siteProfile], enabled: true });
+      await expectColor(website, colors.domain);
+      await saveState(dashboard, browser.origin, { enabled: false });
+      await expectColor(website, colors.original);
+    });
+
+    await suite.test('restores appearance on permission revocation', async () => {
+      await saveState(dashboard, browser.origin, { enabled: true });
+      await expectColor(website, colors.domain);
+      assert.equal(await dashboard.evaluate(`${webext}.permissions.remove({origins:${JSON.stringify(hosts)}})`), true);
+      await expectColor(website, colors.original);
+      assert.deepEqual((await permissions()).origins ?? [], []);
+    });
+
+    await suite.test('extracts a wallpaper palette and persists the deduplicated wallpaper across dashboard loads', async () => {
+      const result = await dashboard.evaluate(moduleCall(browser.origin, '/core/assets.js',
+        `(async () => {
+          const canvas = new OffscreenCanvas(32, 32);
+          const context = canvas.getContext('2d');
+          context.fillStyle = '#315689';
+          context.fillRect(0, 0, 32, 32);
+          context.fillStyle = '#e99b53';
+          context.fillRect(0, 0, 16, 32);
+          const blob = await canvas.convertToBlob({ type: 'image/png' });
+          const file = new File([blob], 'fixture.png', {type:'image/png'});
+          const first = await module.storeImage(file);
+          const second = await module.storeImage(file);
+          const palette = await module.extractPalette(file);
+          context.fillStyle = '#42a176';
+          context.fillRect(0, 0, 32, 32);
+          const alternate = await module.storeImage(new File(
+            [await canvas.convertToBlob({ type: 'image/png' })], 'alternate.png', { type: 'image/png' }
+          ));
+          return { first, second, alternate, palette };
+        })()`));
+      imageId = result.first.id ?? result.first;
+      secondImageId = result.alternate.id ?? result.alternate;
+      assert.match(imageId, /^img-[a-f0-9]{64}$/);
+      assert.equal(result.second.id ?? result.second, imageId);
+      assert.ok(Object.values(result.palette).length >= 2);
+      const state = await readState(dashboard, browser.origin);
+      await saveState(dashboard, browser.origin, {
+        ui: { dashboard: { ...state.ui.dashboard, background: {
+          ...state.ui.dashboard.background, mode: 'image', image: imageId,
+        } } },
+      });
+      const secondPage = await browser.open(browser.origin + '/ui/dashboard.html');
+      assert.equal((await readState(secondPage, browser.origin)).ui.dashboard.background.image, imageId);
+      const data = await secondPage.evaluate(moduleCall(browser.origin, '/core/assets.js',
+        `module.readAssetURL(${JSON.stringify(imageId)})`));
+      assert.match(data, /^data:image\/(png|webp);base64,/);
+      await secondPage.close();
+    });
+
+    await suite.test('round-trips a portable theme and leaves imported website access inactive', async () => {
+      const { ui } = await readState(dashboard, browser.origin);
+      const payload = { id: 'portable-fixture', name: 'Fixture wallpaper', appearance: ui.dashboard };
+      const result = await dashboard.evaluate(moduleCall(browser.origin, '/core/transfer.js',
+        `(async () => {
+          const theme = await module.createTransfer('theme', ${JSON.stringify(payload)});
+          const restored = await module.parseTransfer(JSON.stringify(theme));
+          const profile = await module.createTransfer('profile', ${JSON.stringify(siteProfile)});
+          const imported = await module.parseTransfer(JSON.stringify(profile));
+          return { inventory: theme.assets.map(({id}) => id), restored, imported };
+        })()`));
+      assert.deepEqual(result.inventory, [imageId]);
+      assert.equal(result.restored.payload.appearance.background.image, imageId);
+      assert.equal(result.imported.payload.enabled, false);
+      assert.deepEqual((await permissions()).origins ?? [], []);
+    });
+
+    await suite.test('changes website slideshow layers without affecting the composer', async () => {
+      const state = await readState(dashboard, browser.origin);
+      await grant(browser, dashboard);
+      await saveState(dashboard, browser.origin, {
+        profiles: [{ ...siteProfile, appearanceEnabled: true, appearance: {
+          ...state.ui.dashboard,
+          background: {
+            ...state.ui.dashboard.background, mode: 'slideshow',
+            slides: [imageId, secondImageId], shuffle: false, interval: 600, fade: 0,
+          },
+        } }],
+      });
+      await website.activate();
+      const activeImage = `Array.from(document.querySelectorAll('[data-as-wallpaper]'))
+        .find(node => node.style.getPropertyValue('--as-wallpaper-opacity') === '1')?.style
+        .getPropertyValue('--as-wallpaper-url')`;
+      const first = await waitFor('first slideshow image', () => website.evaluate(activeImage));
+      const tabId = await fixtureTabId();
+      await dashboard.evaluate(moduleCall(browser.origin, '/site/client.js',
+        `(async () => {
+          await ${webext}.tabs.update(${tabId}, { active: true });
+          return module.stepWebsiteSlideshow(${tabId}, 1);
+        })()`));
+      await waitFor('alternate slideshow image', async () => {
+        const next = await website.evaluate(activeImage);
+        return next && next !== first;
+      });
+      assert.equal(await website.evaluate(`getComputedStyle(document.querySelector('[data-as-background="website"]')).pointerEvents`), 'none');
+      await website.click('#prompt-textarea');
+      assert.equal(await website.evaluate('document.activeElement.id'), 'prompt-textarea');
+      await saveState(dashboard, browser.origin, { profiles: [siteProfile] });
+      await waitFor('removed slideshow layer', () => website.evaluate('!document.querySelector("[data-as-wallpaper]")'));
+    });
+
+    await suite.test('renders the ChatGPT adapter on local landmarks without changing composer focus', async () => {
+      const adapter = await dashboard.evaluate(moduleCall(browser.origin, '/site/render.js',
+        `(async () => {
+          const { normalizeState } = await import(${JSON.stringify(browser.origin + '/core/state.js')});
+          const state = normalizeState({ profiles: [{
+            id: 'chatgpt-fixture',
+            name: 'ChatGPT fixture',
+            kind: 'domain',
+            pattern: 'chatgpt.com',
+            appearance: { colors: { sidebar: '#2c5684', panel: '#8a4a67', input: '#e5f4ec' } },
+          }] });
+          return module.renderWebsite(state, new URL('https://chatgpt.com/fixture'), false);
+        })()`));
+      assert.match(adapter.css, /--sidebar-surface-primary:var\(--as-sidebar\)/);
+      await website.evaluate(`(() => {
+        const style = document.createElement('style');
+        style.id = 'integration-chatgpt-adapter';
+        style.textContent = ${JSON.stringify(adapter.css)};
+        document.head.append(style);
+      })()`);
+      try {
+        const sidebar = 'getComputedStyle(document.querySelector("#stage-slideover-sidebar")).getPropertyValue("--sidebar-surface-primary").trim()';
+        assert.equal(await website.evaluate(sidebar), '#2c5684');
+        await website.click('#prompt-textarea');
+        assert.equal(await website.evaluate('document.activeElement.id'), 'prompt-textarea');
+      } finally {
+        await website.evaluate('document.querySelector("#integration-chatgpt-adapter").remove()');
+      }
+    });
+
+    await suite.test('renders all 44 bundled gallery entries and searches by title', async () => {
+      await dashboard.navigate(browser.origin + '/ui/dashboard.html#themes');
+      await waitFor('44 gallery entries', () =>
+        dashboard.evaluate('document.querySelectorAll("[data-theme-id]").length === 44'));
+      if (process.env.STUDIO_GALLERY_SCREENSHOT) {
+        await writeFile(process.env.STUDIO_GALLERY_SCREENSHOT, await dashboard.screenshot());
+      }
+      await dashboard.evaluate(`(() => {
+        const search = document.querySelector('#theme-search');
+        search.value = 'Frutiger Aero';
+        search.dispatchEvent(new Event('input', { bubbles: true }));
+      })()`);
+      await waitFor('Frutiger Aero search result', () =>
+        dashboard.evaluate('document.querySelectorAll("[data-theme-id]").length === 1'));
+      assert.match(await dashboard.evaluate('document.querySelector("[data-theme-id]").textContent'), /Frutiger Aero/i);
+    });
+
+    await suite.test('loads the popup with appearance independent from the dashboard', async () => {
+      const { ui } = await readState(dashboard, browser.origin);
+      await saveState(dashboard, browser.origin, { ui: {
+        syncPopup: false,
+        dashboard: { ...ui.dashboard, colors: { ...ui.dashboard.colors, accent: '#bc3590' } },
+        popup: { ...ui.popup, colors: { ...ui.popup.colors, accent: '#235799' } },
+      } });
+      const popup = browser.actionPopup
+        ? await browser.actionPopup(dashboard, website)
+        : await browser.open(browser.origin + '/ui/popup.html');
+      await waitFor('popup controls', () => popup.evaluate('Boolean(document.querySelector("#enable-site"))'));
+      const accent = 'getComputedStyle(document.documentElement).getPropertyValue("--as-accent").trim()';
+      await waitFor('independent popup colors', async () => (await popup.evaluate(accent)) === '#235799');
+      assert.equal(await dashboard.evaluate(accent), '#bc3590');
+      await popup.close();
+    });
+
+    await suite.test('edits and previews appearance and validated CSS in the dashboard', async () => {
+      await checkEditors(dashboard, browser.origin, {
+        read: () => readState(dashboard, browser.origin),
+        save: patch => saveState(dashboard, browser.origin, patch),
+      });
+    });
+
+    await suite.test('applies a daily preset, schedules the browser alarm, and expires a dashboard override', async () => {
+      const { ui } = await readState(dashboard, browser.origin);
+      const theme = (id, accent) => ({ id, name: id, appearance: { ...ui.dashboard, colors: { ...ui.dashboard.colors, accent } } });
+      const startingProfile = { ...siteProfile, appearanceEnabled: true, appearance: ui.dashboard };
+      const daily = { mode: 'scheduled', entries: [{ time: '00:00', themeId: 'daily-fixture' }] };
+      const { themes } = await readState(dashboard, browser.origin);
+      await saveState(dashboard, browser.origin, {
+        themes: [...themes, theme('daily-fixture', '#236688'), theme('override-fixture', '#a12270')],
+        profiles: [{ ...startingProfile, schedule: daily }],
+        ui: { dashboardSchedule: daily },
+      });
+      const accent = 'getComputedStyle(document.documentElement).getPropertyValue("--as-accent").trim()';
+      await waitFor('scheduled website preset', async () => (await website.evaluate(accent)) === '#236688');
+      const alarm = await waitFor('next daily website alarm', () => dashboard.evaluate(`${webext}.alarms.get("appearance-studio-theme-switch")`));
+      assert.ok(alarm.scheduledTime > Date.now());
+      await dashboard.evaluate(moduleCall(browser.origin, '/core/state.js',
+        `module.saveState(state => ({ ui: { dashboardSchedule: { ...state.ui.dashboardSchedule,
+          override: { themeId: "override-fixture", until: Date.now() + 1750 },
+        } }}))`));
+      await waitFor('temporary dashboard override', async () => (await dashboard.evaluate(accent)) === '#a12270');
+      await waitFor('dashboard override expiry', async () => (await dashboard.evaluate(accent)) === '#236688');
+      await saveState(dashboard, browser.origin, { profiles: [siteProfile] });
+    });
+
+    if (kind === 'chromium') {
+      await suite.test('switches site and extension presets on device scheme changes', async () => {
+        const { themes, ui } = await readState(dashboard, browser.origin);
+        const device = { mode: 'system', light: 'daily-fixture', dark: 'override-fixture' };
+        const accent = 'getComputedStyle(document.documentElement).getPropertyValue("--as-accent").trim()';
+        assert.ok(themes.some(theme => theme.id === device.light));
+        await dashboard.emulateColorScheme('light');
+        await website.emulateColorScheme('light');
+        await saveState(dashboard, browser.origin, { profiles: [{ ...siteProfile, appearanceEnabled: true, schedule: device }],
+          ui: { dashboardSchedule: device } });
+        await waitFor('light website', async () => (await website.evaluate(accent)) === '#236688');
+        await waitFor('light dashboard', async () => (await dashboard.evaluate(accent)) === '#236688');
+        await website.activate();
+        await website.emulateColorScheme('dark');
+        assert.equal(await website.evaluate("matchMedia('(prefers-color-scheme: dark)').matches"), true);
+        await waitFor('dark website', async () => (await website.evaluate(accent)) === '#a12270');
+        await dashboard.activate();
+        await dashboard.emulateColorScheme('dark');
+        assert.equal(await dashboard.evaluate("matchMedia('(prefers-color-scheme: dark)').matches"), true);
+        await waitFor('dark dashboard', async () => (await dashboard.evaluate(accent)) === '#a12270');
+        await dashboard.emulateColorScheme('');
+        await website.emulateColorScheme('');
+        await saveState(dashboard, browser.origin, { profiles: [siteProfile], ui: { ...ui, dashboardSchedule: { mode: 'manual' } } });
+      });
+    }
+
+    await suite.test('resets profiles, local wallpaper, grants and appearance', async () => {
+      if (!(await permissions()).origins.includes(hosts[0])) await grant(browser, dashboard);
+      await expectColor(website, colors.domain);
+      await dashboard.evaluate(moduleCall(browser.origin, '/core/state.js', 'module.resetState()'));
+      const state = await readState(dashboard, browser.origin);
+      assert.equal(state.profiles.length, 0);
+      assert.equal(state.ui.syncPopup, true);
+      assert.deepEqual((await permissions()).origins ?? [], []);
+      assert.equal(await dashboard.evaluate(moduleCall(browser.origin, '/core/assets.js',
+        `module.getAsset(${JSON.stringify(imageId)})`)), null);
+      await expectColor(website, colors.original);
+    });
+  });
+}
+
+if (matrix !== 'firefox') {
+  test('chromium retains a profile and its image after a browser process restart', async () => {
+    const profile = await mkdtemp(join(tmpdir(), 'appearance-studio-restart-'));
+    const launch = () => startChromium({
+      binary: process.env.CHROMIUM_BIN || '/usr/bin/chromium',
+      profile,
+      extensionDir: join(dist, 'chromium'),
+      sandbox: process.env.STUDIO_CHROMIUM_NO_SANDBOX !== '1',
+    });
+    let browser;
+    try {
+      browser = await launch();
+      const original = await browser.open(browser.origin + '/ui/dashboard.html');
+      const image = await original.evaluate(moduleCall(browser.origin, '/core/assets.js', `(async () => {
+        const canvas = new OffscreenCanvas(8, 8);
+        canvas.getContext("2d").fillRect(0, 0, 8, 8);
+        return module.storeImage(await canvas.convertToBlob({type:"image/png"}));
+      })()`));
+      const stored = {
+        id: 'restart-fixture', name: 'Restart fixture', kind: 'domain', pattern: 'localhost', enabled: false,
+        appearance: { background: { mode: 'image', image } },
+      };
+      await saveState(original, browser.origin, { profiles: [stored] });
+      await browser.close();
+      browser = null;
+
+      browser = await launch();
+      const restored = await browser.open(browser.origin + '/ui/dashboard.html');
+      const { profiles } = await readState(restored, browser.origin);
+      assert.equal(profiles[0].name, stored.name);
+      assert.equal(profiles[0].appearance.background.image, image);
+      assert.match(await restored.evaluate(moduleCall(browser.origin, '/core/assets.js',
+        `module.readAssetURL(${JSON.stringify(image)})`)), /^data:image\/(png|webp);base64,/);
+    } finally {
+      await browser?.close();
+      await rm(profile, { recursive: true, force: true });
+    }
+  });
+}

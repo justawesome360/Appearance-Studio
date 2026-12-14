@@ -1,2 +1,62 @@
 # Appearance-Studio
 A chromium extension that lets you customize the appearence of websites. Want a nice wallpaper background instead of a boring yucky white/black solid color? You can add it!
+
+Appearance Studio is a local-first Manifest V3 extension for customizing websites, the extension dashboard, and the toolbar popup. It includes 44 coordinated themes from Work & Away, dedicated ChatGPT surfaces, local wallpapers and slideshows, material finishes, and a resource-free custom CSS editor.
+
+## Install
+
+Get the browser packages and full source archive from [GitHub Releases](https://github.com/justawesome360/Appearance-Studio/releases/latest).
+
+- **Chromium, Chrome, Vivaldi, Brave, and Edge.** Unzip the Chromium package. Open the browser’s extension management page, enable **Developer mode**, choose **Load unpacked**, and select the folder that contains `manifest.json`.
+- **Firefox.** Open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and select the Firefox ZIP or its extracted `manifest.json`. A temporary add-on lasts until Firefox restarts. Permanent installation in normal release Firefox requires a Mozilla-signed XPI. The provided Firefox package is unsigned.
+- Pin **Appearance Studio** to your toolbar if you want quick access. Open the popup on a regular website to create and enable a profile. Use **Open Studio** for the full dashboard.
+
+## Customize
+
+1. In **Website profiles**, create a profile for a domain, its subdomains, a URL or URL prefix, or all websites. Enable it when you are ready to grant the matching site access. Add exclusions for pages you want to leave alone.
+2. In **Theme gallery**, select a theme to preview it. Apply it to your chosen website, dashboard, popup, or a combination of destinations. Save an editable copy to keep the bundled theme in its original state.
+3. In **Appearance**, choose the destination, then configure background layers, colors, materials, borders, type, and individual surfaces. Add up to 24 local images per slideshow. Use **Save** to commit edits.
+4. In **Custom CSS**, edit the selected profile’s optional stylesheet. A global profile can carry rules for all granted sites. The editor reports unsupported rules and declarations, and enforces the resource restrictions on import and injection.
+5. In **Privacy & permissions**, review and revoke grants. In **Import & export**, back up local settings and associated assets. Imported site profiles are paused until you review them.
+
+Use **Preset switching** to follow the device color scheme, switch at multiple local times, or set a temporary override. Link the same saved preset from multiple destinations when you want its edits to appear in all of them. Scheduled website switches use browser alarms. Open extension pages use events and a timer for the next change. When the browser sleeps, the effective appearance is recalculated once the relevant page or tab resumes.
+
+## Build and test
+
+Prerequisites are Node.js 20+ and the `zip` command. The extension has no runtime dependencies, bundler, external service or required development server.
+
+```sh
+npm test
+npm run check
+npm run build
+```
+
+Build output is in `dist/`, including separate `chromium/` and `firefox/` unpacked directories and their ZIP packages. Test scripts under `tests/` include the checks documented in [PROGRESS.md](PROGRESS.md).
+
+Run the browser suite after building. Point the test at a Chromium build that supports CDP unpacked-extension testing, such as Chrome for Testing. Firefox accepts the unsigned ZIP as a temporary add-on for the suite.
+
+```sh
+CHROMIUM_BIN=/path/to/chrome-for-testing npm run test:browser
+STUDIO_BROWSER=firefox FIREFOX_BIN=/path/to/firefox GECKODRIVER_BIN=/path/to/geckodriver npm run test:browser
+```
+
+## Architecture
+
+- `extension/core/` contains appearance normalization, bundled themes, background and material CSS, scheduling, CSS validation, local settings, IndexedDB assets, and portable file handling.
+- `extension/site/` contains matching, permissions, the isolated page bridge, website rendering, and adapters. The top-frame bridge manages only its own styles and optional wallpaper elements.
+- `extension/background.js` manages the site bridge lifecycle, permission and settings changes, and scheduled refreshes.
+- `extension/ui/` contains the popup, dashboard, editors, gallery, and preview rendering. The dashboard and popup may share settings or use independent appearance.
+- `scripts/build.mjs` generates the two browser-specific MV3 manifests and packages the extension.
+
+Profile precedence runs from global to subdomains, exact domain, URL prefix, and exact URL. More specific patterns of the same kind apply later. For equal matches, later profiles in the user’s order win. The most specific enabled profile with an appearance supplies the theme. Matching element overrides and custom styles layer after it.
+
+## Known limitations
+
+- Browser-protected pages are unavailable for customization. The picker and generated appearance target the top frame. Some sites use shadow roots, embedded frames, or elaborate backgrounds that require site-specific CSS.
+- ChatGPT selectors are maintained in a dedicated adapter. The page can change independently of the extension. See PROGRESS.md for the exact verification coverage.
+- Websites can override styles through their own cascade and DOM updates. Browser policies can limit font or image display.
+- Advanced CSS uses a restricted grammar. Rules requiring remote resources, CSS variables or substitutions, arbitrary font families, or nested selectors are rejected.
+- Website controls retain their native layout by default. The main background and extension surfaces support separate texture blur. On ordinary website surfaces, material textures can use a CSS background fallback without texture blur to avoid modifying existing controls. Layout presets control the dashboard sections.
+- Local assets are optimized to a maximum image edge of 2,560 pixels. Raster uploads, font uploads and total asset storage have size limits.
+
+See [PRIVACY.md](PRIVACY.md), [SECURITY.md](SECURITY.md), [NOTICE.md](NOTICE.md), and [LICENSE](LICENSE).

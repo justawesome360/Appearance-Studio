@@ -1,0 +1,9 @@
+:root { color: #281c3b; background: #f7f1ff; font: 15px/1.45 system-ui, sans-serif; }
+body { margin: 0; }
+nav { padding: .8rem 1rem; background: #e9ddfb; border-bottom: 1px solid #d8c4f2; }
+a { color: #633bb0; font-weight: 700; }
+main { padding: 1rem; }
+.card { padding: 1rem; background: #fff; border: 1px solid #ded0ee; border-radius: .75rem; }
+h1 { margin: 0; font-size: 1.2rem; }
+p { color: #534568; }
+button { font: inherit; font-weight: 650; padding: .45rem .75rem; color: white; background: #6b48b9; border: 0; border-radius: .4rem; }
