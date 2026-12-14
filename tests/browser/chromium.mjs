@@ -43,16 +43,18 @@ function connect(write, read) {
   };
 }
 
-export async function startChromium({ binary, profile, extensionDir, sandbox = true }) {
+export async function startChromium({ binary, profile, extensionDir, sandbox = true, fixtureHosts = [] }) {
   const config = join(profile, 'config');
   const cache = join(profile, 'cache');
   await Promise.all([mkdir(config, { recursive: true }), mkdir(cache, { recursive: true })]);
+  const hostRules = [...fixtureHosts.map(host => `MAP ${host} 127.0.0.1`),
+    'MAP * ~NOTFOUND', 'EXCLUDE localhost', 'EXCLUDE 127.0.0.1'];
   const instance = launchProcess(binary, [
     '--headless=new',
     '--no-first-run',
     '--no-default-browser-check',
     '--no-proxy-server',
-    '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1',
+    `--host-resolver-rules=${hostRules.join(', ')}`,
     '--disable-background-networking',
     '--disable-component-update',
     '--remote-debugging-pipe',
@@ -123,6 +125,14 @@ export async function startChromium({ binary, profile, extensionDir, sandbox = t
       version: version.product,
       origin: 'chrome-extension://' + id,
       open,
+      async reloadExtension() {
+        const management = await open('chrome://extensions/');
+        try {
+          await management.evaluate(`chrome.developerPrivate.reload(${JSON.stringify(id)}, { failQuietly: false })`);
+        } finally {
+          await management.close();
+        }
+      },
       async grantHost(dashboard, origins) {
         // Headless Chrome has no permission prompt controls. Preapprove the
         // localhost fixture in the disposable profile, then exercise the

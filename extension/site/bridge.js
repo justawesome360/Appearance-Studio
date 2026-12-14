@@ -6,6 +6,8 @@
   const api = globalThis.browser ?? globalThis.chrome;
   const scheme = matchMedia('(prefers-color-scheme: dark)');
   const assetPattern = /^data:image\/(?:png|jpeg|webp|gif|avif);base64,[A-Za-z0-9+/]+={0,2}$/;
+  const stylesheetAttribute = 'data-as-website-style';
+  const stylesheetMarker = ':not(*) { --as-website-style: 1; }';
   const bookmark = { href: location.href };
   let styles = [];
   let styleNodes = [];
@@ -41,6 +43,40 @@
     scheduleRefresh();
   }
 
+  function isStudioSheet(sheet) {
+    try {
+      const rules = sheet.cssRules;
+      const marker = rules[rules.length - 1];
+      if (marker?.selectorText === ':not(*)' && marker.style.getPropertyValue('--as-website-style') === '1') return true;
+
+      // Older versions emitted up to two font rules before the theme or element overrides.
+      const first = [rules[0], rules[1], rules[2]].find(rule => rule?.selectorText);
+      if (first?.selectorText === 'html') {
+        return ['--as-accent', '--as-panel-ink', '--as-font', '--as-padding']
+          .every(name => first.style.getPropertyPriority(name) === 'important');
+      }
+      return first?.selectorText?.startsWith(':is(') && ['--as-radius', '--as-surface', '--as-surface-fill', '--as-surface-ink']
+        .every(name => first.style.getPropertyPriority(name) === 'important');
+    } catch {
+      return false;
+    }
+  }
+
+  function removeOrphanedAppearance() {
+    // CSS and DOM nodes outlive the isolated script when the extension reloads.
+    const sheets = document.adoptedStyleSheets;
+    if (sheets?.length) {
+      const remaining = sheets.filter(sheet => !isStudioSheet(sheet));
+      if (remaining.length !== sheets.length) document.adoptedStyleSheets = remaining;
+    }
+    for (const node of document.querySelectorAll('html > style')) {
+      if (node.hasAttribute(stylesheetAttribute) || (node.sheet && isStudioSheet(node.sheet))) node.remove();
+    }
+    for (const layer of document.querySelectorAll('body > [data-as-background="website"][inert][aria-hidden="true"]')) {
+      layer.remove();
+    }
+  }
+
   function chooseSheets(css, customCss) {
     if (lastCss?.css === css && lastCss.customCss === customCss
       && styles.every(sheet => document.adoptedStyleSheets.includes(sheet))
@@ -50,6 +86,7 @@
       const next = inputs.map(text => {
         const sheet = new CSSStyleSheet();
         sheet.replaceSync(text);
+        sheet.insertRule(stylesheetMarker, sheet.cssRules.length);
         return sheet;
       });
       const current = document.adoptedStyleSheets.filter(sheet => !styles.includes(sheet));
@@ -62,6 +99,7 @@
       // A regular stylesheet stays removable even after host access is revoked.
       const next = inputs.map(text => {
         const node = document.createElement('style');
+        node.setAttribute(stylesheetAttribute, '');
         node.textContent = text;
         return node;
       });
@@ -370,6 +408,7 @@
     delete globalThis[key];
   }
 
+  removeOrphanedAppearance();
   globalThis[key] = true;
   api.runtime.onMessage.addListener(receive);
   scheme.addEventListener('change', scheduleRefresh);

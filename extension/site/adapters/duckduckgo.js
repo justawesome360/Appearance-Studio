@@ -1,7 +1,7 @@
 // The homepage uses CSS modules for its search component and data-testid
 // attributes for its CTA cards. Match their stable names, without the build hash.
-const home = ':is(main[data-testid="home-desktop"], main[data-testid="home-minimal"])';
-const cards = `${home} [data-testid^="cta-cards-"] > li`;
+const home = ':is([data-testid="home-desktop"], [data-testid="home-minimal"])';
+const cards = `${home} :is([data-testid^="cta-cards-"], [class*="cta-cards-module"][class*="__cards"]) > li`;
 const search = ':is(#searchbox_homepage, #search_form, form[data-search-box="toggle"])';
 const searchArea = `${home} [class*="inline-ai-search-box-module"][class*="__wrap"]`;
 const searchNotice = `${home} [class*="search-toggle-box-module"][class*="__chatModeNotice"]`;
@@ -11,14 +11,14 @@ export const duckDuckGoSurfaces = Object.freeze({
   panel: `${searchNotice}, #searchbox-suggestions, ${home} [class*="search-dropdown-module"][class*="__wrap"]`,
   composer: `${searchArea}, ${search}:not(${searchArea} *)`,
   sidebar: 'nav[data-testid="sidemenu"]',
-  button: `${cards} > :is(a, button), ${search} button, ${searchArea} button[role="radio"], [data-testid="aichat-button"]`,
+  button: `${cards} > :is(a, button), ${cards} [data-testid^="cta-"][data-testid$="-button"], ${search} button, ${searchArea} button[role="radio"], [data-testid="aichat-button"]`,
   input: `${search} :is(textarea, input)[name="q"]`,
   dialog: 'dialog[open], [role="dialog"]',
   menu: '[role="menu"]',
 });
 
 export function isDuckDuckGo(url) {
-  return ['duckduckgo.com', 'www.duckduckgo.com', 'start.duckduckgo.com'].includes(url.hostname);
+  return ['duckduckgo.com', 'www.duckduckgo.com', 'start.duckduckgo.com'].includes(url.hostname.replace(/\.$/, ''));
 }
 
 export function duckDuckGoStyles(hasWallpaper) {

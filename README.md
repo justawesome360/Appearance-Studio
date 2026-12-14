@@ -10,6 +10,7 @@ Get the browser packages and full source archive from [GitHub Releases](https://
 - **Chromium, Chrome, Vivaldi, Brave, and Edge.** Open your browser’s extensions page, enable **Developer mode**, and choose **Load unpacked**.
   - For the Chromium release ZIP, extract it and select the folder that contains `manifest.json`.
   - For a fresh **Code → Download ZIP** from `main`, extract it and select the `extension/` folder inside it.
+  - To update an unpacked install, replace the files in the folder you originally loaded, then click **Reload** for Appearance Studio. Keeping the same folder preserves your profiles.
 - **Firefox.** Open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and select the Firefox ZIP or its extracted `manifest.json`. A temporary add-on lasts until Firefox restarts. Permanent installation in normal release Firefox requires a Mozilla-signed XPI. The provided Firefox package is unsigned.
 - Pin **Appearance Studio** to your toolbar if you want quick access. Open the popup on a regular website to create and enable a profile. Use **Open Studio** for the full dashboard.
 
@@ -57,7 +58,7 @@ Profile precedence runs from global to subdomains, exact domain, URL prefix, and
 ## Known limitations
 
 - Browser-protected pages are unavailable for customization. The picker and generated appearance target the top frame. Some sites use shadow roots, embedded frames, or elaborate backgrounds that require site-specific CSS.
-- ChatGPT selectors are maintained in a dedicated adapter. The page can change independently of the extension. See PROGRESS.md for the exact verification coverage.
+- ChatGPT and Codex web selectors are maintained in a dedicated adapter. The page can change independently of the extension. See PROGRESS.md for the exact verification coverage.
 - Websites can override styles through their own cascade and DOM updates. Browser policies can limit font or image display.
 - Advanced CSS uses a restricted grammar. Rules requiring remote resources, CSS variables or substitutions, arbitrary font families, or nested selectors are rejected.
 - Website controls retain their native layout by default. The main background and extension surfaces support separate texture blur. On ordinary website surfaces, material textures can use a CSS background fallback without texture blur to avoid modifying existing controls. Layout presets control the dashboard sections.

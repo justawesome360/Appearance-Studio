@@ -1,11 +1,15 @@
 import { chatGPTStyles, chatGPTSurfaces, isChatGPT } from './chatgpt.js';
 import { duckDuckGoStyles, duckDuckGoSurfaces, isDuckDuckGo } from './duckduckgo.js';
 
+const content = ':where(main, [role="main"])';
+const canvas = ':is(main, [role="main"], [data-surface="canvas"])';
+const panelOnly = `:not(${canvas}, :has(${canvas}))`;
+
 const genericSurfaces = Object.freeze({
   nav: 'header > nav',
   sidebar: 'body > aside, main > aside',
-  card: 'main :is(article, .card, [data-surface="card"])',
-  panel: 'main :is(.panel, [data-surface="panel"])',
+  card: `${content} :is(article, [role="article"], .card, .tile, [data-surface="card"], [data-surface="tile"], [data-testid$="-card"], [data-testid$="-tile"])${panelOnly}`,
+  panel: `${content} :is(.panel, [data-surface="panel"])${panelOnly}`,
   button: 'main button',
   input: 'main input:not([type="hidden"]), main textarea, main select',
   dialog: 'dialog[open], [role="dialog"]',

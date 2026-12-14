@@ -11,10 +11,11 @@ import { waitFor } from './harness.mjs';
 import { checkEditors } from './editors.mjs';
 
 const dist = fileURLToPath(new URL('../../dist/', import.meta.url));
-const [html, css, duckDuckGoHtml] = await Promise.all([
+const [html, css, duckDuckGoHtml, codexHtml] = await Promise.all([
   readFile(new URL('./fixtures/site.html', import.meta.url)),
   readFile(new URL('./fixtures/site.css', import.meta.url)),
   readFile(new URL('./fixtures/duckduckgo.html', import.meta.url)),
+  readFile(new URL('./fixtures/codex.html', import.meta.url)),
 ]);
 const matrix = process.env.STUDIO_BROWSER ?? 'chromium';
 const hosts = ['http://localhost/*'];
@@ -33,6 +34,8 @@ async function startFixture() {
       response.writeHead(200, { 'Content-Type': 'text/css' }).end(css);
     } else if (request.url === '/duckduckgo') {
       response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(duckDuckGoHtml);
+    } else if (request.url === '/codex') {
+      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(codexHtml);
     } else if (request.url === '/forbidden.png') {
       resourceLoads.push(request.url);
       response.writeHead(404).end();
@@ -113,7 +116,7 @@ async function grant(browser, dashboard) {
   await dashboard.evaluate('document.querySelector("#integration-grant").remove()');
 }
 
-async function install(kind, chromiumExtensionDir = join(dist, 'chromium')) {
+async function install(kind, chromiumExtensionDir = join(dist, 'chromium'), fixtureHosts = []) {
   if (kind === 'firefox') return startFirefox({
     binary: process.env.FIREFOX_BIN || '/usr/bin/firefox',
     geckodriver: process.env.GECKODRIVER_BIN || 'geckodriver',
@@ -126,6 +129,7 @@ async function install(kind, chromiumExtensionDir = join(dist, 'chromium')) {
       binary: process.env.CHROMIUM_BIN || '/usr/bin/chromium',
       profile,
       extensionDir: chromiumExtensionDir,
+      fixtureHosts,
       sandbox: process.env.STUDIO_CHROMIUM_NO_SANDBOX !== '1',
     });
     return { ...browser, close: async () => {
@@ -336,6 +340,20 @@ for (const kind of matrix === 'all' ? ['chromium', 'firefox'] : [matrix]) {
       await waitFor('removed slideshow layer', () => website.evaluate('!document.querySelector("[data-as-wallpaper]")'));
     });
 
+    await suite.test('themes generic cards and tiles inside content without coating the layout', async () => {
+      await saveState(dashboard, browser.origin, { profiles: [{ ...siteProfile, appearanceEnabled: true, appearance: {
+        colors: { panel: '#4c6f8a' },
+        background: { mode: 'gradient' },
+        glass: { finish: 'aero', surfaceOpacity: 100 },
+      } }] });
+      await waitFor('generic tile color', async () =>
+        (await computedStyle(website, '#fixture-tile', 'background-color')) === 'rgb(76, 111, 138)');
+      assert.equal(await computedStyle(website, '[data-testid="fixture-card"]', 'background-color'), 'rgb(76, 111, 138)');
+      assert.equal(await computedStyle(website, '#page-canvas', 'background-image'), 'none');
+      assert.equal(await computedStyle(website, '#page-canvas', 'background-color'), 'rgba(0, 0, 0, 0)');
+      await saveState(dashboard, browser.origin, { profiles: [siteProfile] });
+    });
+
     await suite.test('applies independent ChatGPT panels and removes the native white backdrops', async () => {
       const clear = await applyAdapterFixture(dashboard, website, browser.origin, 'chatgpt.com', {
         background: { mode: 'gradient' },
@@ -526,6 +544,100 @@ for (const kind of matrix === 'all' ? ['chromium', 'firefox'] : [matrix]) {
 }
 
 if (matrix !== 'firefox') {
+  test('chromium replaces website styles on open DuckDuckGo and Codex tabs during an extension reload', async (suite) => {
+    const fixture = await startFixture();
+    suite.after(() => { fixture.server.closeAllConnections(); fixture.server.close(); });
+    const [duckHost, chatHost] = ['duckduckgo.com', 'chatgpt.com'];
+    const browser = await install('chromium', undefined, [duckHost, chatHost]);
+    suite.after(() => browser.close());
+    const dashboardUrl = browser.origin + '/ui/dashboard.html';
+    const dashboard = await browser.open(dashboardUrl);
+    const port = new URL(fixture.root).port;
+    const duck = await browser.open(`http://${duckHost}:${port}/duckduckgo`);
+    const chat = await browser.open(`http://${chatHost}:${port}/codex`);
+
+    // Reproduce the unmarked theme and wallpaper left by earlier installed versions.
+    await duck.evaluate(`(() => {
+      window.nativeSheet = new CSSStyleSheet();
+      window.nativeSheet.replaceSync('main { outline-color: teal; }');
+      const orphan = new CSSStyleSheet();
+      orphan.replaceSync('html { --as-accent: red !important; --as-panel-ink: black !important; --as-font: sans-serif !important; --as-padding: 10px !important; } [data-as-background="website"]::after { content: "legacy glass" !important; }');
+      document.adoptedStyleSheets = [window.nativeSheet, orphan];
+      const layer = document.createElement('div');
+      layer.dataset.asBackground = 'website';
+      layer.inert = true;
+      layer.setAttribute('aria-hidden', 'true');
+      document.body.prepend(layer);
+      window.orphanLayer = layer;
+    })()`);
+    const wallpaper = '[data-as-background="website"]';
+    assert.equal(await computedStyle(duck, wallpaper, 'content', '::after'), '"legacy glass"');
+    const appearance = {
+      background: { mode: 'gradient' }, syncSurfaces: false,
+      glass: { finish: 'aero', surfaceOpacity: 100 },
+    };
+    await saveState(dashboard, browser.origin, { profiles: [
+      { id: 'duck-fixture', kind: 'domain', pattern: duckHost, appearance: {
+        ...appearance, colors: { panel: '#4c6f8a' },
+        surfaces: { card: { color: '#184042' }, button: { color: '#a34d24' } },
+      }, css: 'h1 { letter-spacing: 1px; }' },
+      { id: 'codex-fixture', kind: 'domain', pattern: chatHost, appearance: {
+        ...appearance, colors: { text: '#f8f4ff' }, surfaces: {
+          sidebar: { color: '#282469' }, nav: { color: '#593d64' }, composer: { color: '#2a6248' },
+          assistant: { color: '#273748' }, user: { color: '#3670ad' },
+        },
+      } },
+    ] });
+    const origins = [duckHost, chatHost].map(host => `http://${host}/*`);
+    assert.equal(await browser.grantHost(dashboard, origins), true);
+
+    const firstCard = '[data-testid^="cta-cards-"] > li:first-child';
+    const assistant = '[data-markdown-text-style="assistant-message"]';
+    await waitFor('both website profiles', async () =>
+      (await computedStyle(duck, firstCard, 'background-color')) === 'rgb(24, 64, 66)'
+      && (await computedStyle(chat, assistant, 'background-color')) === 'rgb(39, 55, 72)');
+    assert.equal(await duck.evaluate('window.orphanLayer.isConnected'), false);
+    assert.equal(await duck.evaluate('document.adoptedStyleSheets.length'), 3);
+    await duck.evaluate(`window.previousWallpaper = document.querySelector(${JSON.stringify(wallpaper)})`);
+    await chat.evaluate(`window.previousWallpaper = document.querySelector(${JSON.stringify(wallpaper)})`);
+
+    await browser.reloadExtension();
+    for (const page of [duck, chat]) {
+      await waitFor('wallpaper replacement on the existing page', () => page.evaluate(`Boolean(
+        window.previousWallpaper && !window.previousWallpaper.isConnected &&
+        document.querySelectorAll(${JSON.stringify(wallpaper)}).length === 1
+      )`));
+      assert.equal(await computedStyle(page, wallpaper, 'content', '::after'), 'none');
+      assert.equal(await computedStyle(page, 'main', 'background-image'), 'none');
+    }
+
+    assert.equal(await duck.evaluate('document.adoptedStyleSheets.length'), 3);
+    assert.equal(await computedStyle(duck, firstCard, 'background-color'), 'rgb(24, 64, 66)');
+    assert.equal(await computedStyle(duck, '[data-testid^="cta-cards-"] > li:last-child', 'background-color'), 'rgb(24, 64, 66)');
+    assert.equal(await computedStyle(duck, '[data-testid^="cta-cards-"] > li:last-child a', 'background-color'), 'rgb(163, 77, 36)');
+    assert.equal(await computedStyle(duck, '[class*="__chatModeNotice"]', 'background-color'), 'rgb(76, 111, 138)');
+    assert.equal(await computedStyle(duck, 'main', 'background-color'), 'rgba(0, 0, 0, 0)');
+    assert.equal(await computedStyle(chat, '[data-sidebar-navigation-root]', 'background-color'), 'rgb(40, 36, 105)');
+    assert.equal(await computedStyle(chat, '[data-app-shell-titlebar]', 'background-color'), 'rgb(89, 61, 100)');
+    assert.equal(await computedStyle(chat, assistant, 'background-color'), 'rgb(39, 55, 72)');
+    assert.equal(await computedStyle(chat, assistant + ' p', 'color'), 'rgb(248, 244, 255)');
+    assert.equal(await computedStyle(chat, '[data-composer-radius-variant]', 'background-color'), 'rgb(42, 98, 72)');
+    assert.equal(await computedStyle(chat, '[data-composer-body]', 'background-color'), 'rgba(0, 0, 0, 0)');
+    assert.equal(await computedStyle(chat, '[data-app-shell-fade]', 'background-image'), 'none');
+    assert.equal(await computedStyle(chat, '.composer-backdrop', 'background-image', '::before'), 'none');
+    await chat.click('#codex-prompt');
+    assert.equal(await chat.evaluate('document.activeElement.id'), 'codex-prompt');
+
+    const reloaded = await browser.open(dashboardUrl);
+    assert.deepEqual((await readState(reloaded, browser.origin)).profiles.map(({ id }) => id), ['duck-fixture', 'codex-fixture']);
+    assert.deepEqual((await reloaded.evaluate('chrome.permissions.getAll()')).origins.sort(), origins.sort());
+    await saveState(reloaded, browser.origin, { enabled: false });
+    await waitFor('unmodified site styles restored', () => duck.evaluate(
+      `!document.querySelector(${JSON.stringify(wallpaper)}) && document.adoptedStyleSheets.length === 1 &&
+        document.adoptedStyleSheets[0] === window.nativeSheet`,
+    ));
+  });
+
   test('chromium loads the extension source folder without a build', async (suite) => {
     const source = fileURLToPath(new URL('../../extension/', import.meta.url));
     const browser = await install('chromium', source);

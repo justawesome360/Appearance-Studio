@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en" data-web-deployment="codex-web" data-codex-window-type="browser">
+<head>
+  <meta charset="utf-8">
+  <title>Codex web surfaces fixture</title>
+  <style>
+    :root { --color-surface-elevated-secondary: white; --color-text-primary: #161616; }
+    #root, [data-app-shell-main-pane], [data-sidebar-navigation-root] { background-color: white; }
+    [data-app-shell-fade], [data-thread-scroll-footer] { background-image: linear-gradient(white, transparent); }
+    .composer-backdrop::before { content: ''; background-image: linear-gradient(transparent, white); }
+    [data-composer-radius-variant] {
+      --composer-layout-surface-fill: var(--color-surface-elevated-secondary);
+      background-color: var(--composer-layout-surface-fill);
+    }
+    [data-composer-body] { background-color: var(--composer-layout-surface-fill); }
+    .text-primary { color: var(--color-text-primary); }
+  </style>
+</head>
+<body>
+  <div id="root">
+    <aside data-sidebar-navigation-root><nav class="text-primary">Recent conversations</nav></aside>
+    <main data-app-shell-main-pane>
+      <header data-app-shell-titlebar><h1 class="text-primary">Conversation</h1></header>
+      <div data-app-shell-fade aria-hidden="true"></div>
+      <article data-turn-key="fixture">
+        <p data-user-message-bubble>Fixture prompt</p>
+        <div data-markdown-text-style="assistant-message"><p class="text-primary">Fixture reply</p></div>
+      </article>
+      <div class="composer-backdrop">
+        <div data-thread-scroll-footer>
+          <div data-thread-composer-backdrop>
+            <form data-chatgpt-composer>
+              <div data-composer-layout="single-line" data-composer-radius-variant="default">
+                <div data-composer-body>
+                  <div data-composer-input>
+                    <div id="codex-prompt" class="text-primary" role="textbox" aria-label="Message" contenteditable="true"></div>
+                  </div>
+                  <button type="submit">Send</button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

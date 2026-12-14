@@ -2,25 +2,35 @@ const sidebar = ':is(#stage-slideover-sidebar, #stage-sidebar, #stage-sidebar-ti
 const history = `nav:is(#history, [aria-label="Chat history"]):not(${sidebar} *)`;
 const composerSurface = ':is(#composer-background, [data-testid="composer-background"])';
 const composerForm = ':is(form[data-type="unified-composer"], form:has(#prompt-textarea))';
-const composerBackdrop = ':is(#thread-bottom, #thread-bottom-container, [data-thread-composer-backdrop])';
+
+// The Codex web layout uses component attributes and a separate set of color tokens.
+const codex = ':where(html[data-web-deployment="codex-web"], html[data-codex-window-type="browser"])';
+const codexSidebar = `${codex} :is([data-app-shell-floating-left-panel], [data-sidebar-navigation-root]:not([data-app-shell-floating-left-panel] *))`;
+const codexHeader = `${codex} :is(header[data-app-shell-titlebar], [data-app-shell-inline-page-header] [data-sticky]:not(header[data-app-shell-titlebar] *))`;
+const codexComposerFrame = '[data-composer-radius-variant][data-composer-layout]:not([data-composer-surface-variant="inline"])';
+const codexComposer = `${codex} :is(${codexComposerFrame}, [data-composer-surface-variant="inline"] [data-composer-body])`;
+const codexAssistant = `${codex} [data-markdown-text-style="assistant-message"]`;
+const codexUser = `${codex} [data-user-message-bubble]`;
+const codexFooter = `${codex} :is([data-thread-scroll-footer], [data-thread-footer-background])`;
+const composerBackdrop = `:is(#thread-bottom, #thread-bottom-container, [data-thread-composer-backdrop]):not(form, ${composerSurface})`;
 
 export const chatGPTSurfaces = Object.freeze({
   conversation: '#thread, main[role="main"], main',
-  sidebar: `${sidebar}, ${history}`,
-  nav: '#page-header, [data-testid="conversation-header"], header[aria-label="Page header"]',
-  user: '[data-message-author-role="user"] .user-message-bubble-color, [data-message-author-role="user"] .whitespace-pre-wrap',
-  assistant: '[data-message-author-role="assistant"]',
-  composer: `${composerSurface}, ${composerForm}:not(:has(${composerSurface}))`,
-  button: 'main [data-testid="send-button"], main [data-testid="stop-button"], #page-header button',
+  sidebar: `${sidebar}, ${history}, ${codexSidebar}`,
+  nav: `#page-header, [data-testid="conversation-header"], header[aria-label="Page header"], ${codexHeader}`,
+  user: `[data-message-author-role="user"] .user-message-bubble-color, [data-message-author-role="user"] .whitespace-pre-wrap, ${codexUser}`,
+  assistant: `[data-message-author-role="assistant"], ${codexAssistant}`,
+  composer: `${composerSurface}, ${composerForm}:not(:has(${composerSurface}, ${codexComposerFrame}, [data-composer-body])), ${codexComposer}`,
+  button: `main [data-testid="send-button"], main [data-testid="stop-button"], #page-header button, ${codexComposer} button[type="submit"]`,
   menu: '[role="menu"], [role="listbox"]',
   dialog: '[role="dialog"], dialog[open]',
   input: ':is([role="dialog"], [role="menu"]) :is(input:not([type="hidden"], [type="file"]), textarea)',
-  code: '[data-message-author-role="assistant"] pre',
+  code: `[data-message-author-role="assistant"] pre, ${codexAssistant} pre`,
   tooltip: '[role="tooltip"]',
 });
 
 export function isChatGPT(url) {
-  return url.hostname === 'chatgpt.com' || url.hostname === 'www.chatgpt.com';
+  return ['chatgpt.com', 'www.chatgpt.com', 'chat.openai.com'].includes(url.hostname.replace(/\.$/, ''));
 }
 
 // ChatGPT uses these CSS variables for its native utility classes. Override the
@@ -62,12 +72,22 @@ export function chatGPTStyles(hasWallpaper, customConversation) {
     --text-primary:var(--as-surface-ink,var(--as-panel-ink))!important;
     --color-text:var(--as-surface-ink,var(--as-panel-ink))!important;
   }
+  :is(${codexSidebar}, ${codexHeader}, ${codexUser}, ${codexAssistant}, ${codexComposer}){
+    --color-text-primary:var(--as-surface-ink)!important;
+  }
+  ${codexComposer}{
+    --color-background-composer-surface:var(--as-surface-fill)!important;
+    --composer-layout-surface-background:var(--as-surface-fill)!important;
+    --composer-layout-surface-fill:var(--as-surface-fill)!important;
+  }
+  ${codex} ${codexComposerFrame} [data-composer-body]{background-color:transparent!important}
   :is(${composer}) #prompt-textarea{background-color:transparent!important;color:inherit!important}
   ${hasWallpaper ? `
     ${customConversation ? '' : ':is(#thread, main){background-color:transparent!important;background-image:none!important}'}
-    ${composerBackdrop}:not(form, ${composerSurface}),
-    ${composerBackdrop}:not(form, ${composerSurface})::before,
-    ${composerBackdrop}:not(form, ${composerSurface})::after{
+    ${codex} #root, ${codex} [data-app-shell-main-pane], ${codex} [data-app-shell-fade],
+    ${composerBackdrop}, ${composerBackdrop}::before, ${composerBackdrop}::after,
+    ${codexFooter}, ${codexFooter}::before, ${codexFooter}::after,
+    ${codex} div:has(> [data-thread-scroll-footer] [data-thread-composer-backdrop])::before{
       background-color:transparent!important;background-image:none!important;
     }
   ` : ''}
