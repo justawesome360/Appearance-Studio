@@ -11,9 +11,10 @@ import { waitFor } from './harness.mjs';
 import { checkEditors } from './editors.mjs';
 
 const dist = fileURLToPath(new URL('../../dist/', import.meta.url));
-const [html, css] = await Promise.all([
+const [html, css, duckDuckGoHtml] = await Promise.all([
   readFile(new URL('./fixtures/site.html', import.meta.url)),
   readFile(new URL('./fixtures/site.css', import.meta.url)),
+  readFile(new URL('./fixtures/duckduckgo.html', import.meta.url)),
 ]);
 const matrix = process.env.STUDIO_BROWSER ?? 'chromium';
 const hosts = ['http://localhost/*'];
@@ -30,6 +31,8 @@ async function startFixture() {
   const server = createServer((request, response) => {
     if (request.url === '/fixture.css') {
       response.writeHead(200, { 'Content-Type': 'text/css' }).end(css);
+    } else if (request.url === '/duckduckgo') {
+      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(duckDuckGoHtml);
     } else if (request.url === '/forbidden.png') {
       resourceLoads.push(request.url);
       response.writeHead(404).end();
@@ -48,6 +51,31 @@ function moduleCall(origin, path, expression) {
     const module = await import(${JSON.stringify(origin + path)});
     return ${expression};
   })()`;
+}
+
+async function applyAdapterFixture(dashboard, website, origin, hostname, appearance) {
+  const configuration = await dashboard.evaluate(moduleCall(origin, '/site/render.js',
+    `(async () => {
+      const { normalizeState } = await import(${JSON.stringify(origin + '/core/state.js')});
+      const state = normalizeState({ profiles: [{
+        id: "adapter-fixture", name: "Adapter fixture", kind: "domain",
+        pattern: ${JSON.stringify(hostname)}, appearance: ${JSON.stringify(appearance)},
+      }] });
+      return module.renderWebsite(state, new URL(${JSON.stringify('https://' + hostname + '/')}), false);
+    })()`));
+  await website.evaluate(`(() => {
+    const style = document.createElement('style');
+    style.id = 'integration-adapter';
+    style.textContent = ${JSON.stringify(configuration.css)};
+    document.head.append(style);
+  })()`);
+  return () => website.evaluate('document.querySelector("#integration-adapter").remove()');
+}
+
+function computedStyle(page, selector, property, pseudo = null) {
+  return page.evaluate(`getComputedStyle(
+    document.querySelector(${JSON.stringify(selector)}), ${JSON.stringify(pseudo)}
+  ).getPropertyValue(${JSON.stringify(property)}).trim()`);
 }
 
 async function readState(dashboard, origin) {
@@ -308,33 +336,56 @@ for (const kind of matrix === 'all' ? ['chromium', 'firefox'] : [matrix]) {
       await waitFor('removed slideshow layer', () => website.evaluate('!document.querySelector("[data-as-wallpaper]")'));
     });
 
-    await suite.test('renders the ChatGPT adapter on local landmarks without changing composer focus', async () => {
-      const adapter = await dashboard.evaluate(moduleCall(browser.origin, '/site/render.js',
-        `(async () => {
-          const { normalizeState } = await import(${JSON.stringify(browser.origin + '/core/state.js')});
-          const state = normalizeState({ profiles: [{
-            id: 'chatgpt-fixture',
-            name: 'ChatGPT fixture',
-            kind: 'domain',
-            pattern: 'chatgpt.com',
-            appearance: { colors: { sidebar: '#2c5684', panel: '#8a4a67', input: '#e5f4ec' } },
-          }] });
-          return module.renderWebsite(state, new URL('https://chatgpt.com/fixture'), false);
-        })()`));
-      assert.match(adapter.css, /--sidebar-surface-primary:var\(--as-sidebar\)/);
-      await website.evaluate(`(() => {
-        const style = document.createElement('style');
-        style.id = 'integration-chatgpt-adapter';
-        style.textContent = ${JSON.stringify(adapter.css)};
-        document.head.append(style);
-      })()`);
+    await suite.test('applies independent ChatGPT panels and removes the native white backdrops', async () => {
+      const clear = await applyAdapterFixture(dashboard, website, browser.origin, 'chatgpt.com', {
+        background: { mode: 'gradient' },
+        syncSurfaces: false,
+        glass: { finish: 'aero', surfaceOpacity: 100 },
+        surfaces: {
+          sidebar: { color: '#2c5684' },
+          nav: { color: '#693454' },
+          composer: { color: '#397159' },
+          assistant: { color: '#3e5361' },
+        },
+      });
       try {
-        const sidebar = 'getComputedStyle(document.querySelector("#stage-slideover-sidebar")).getPropertyValue("--sidebar-surface-primary").trim()';
-        assert.equal(await website.evaluate(sidebar), '#2c5684');
+        const background = selector => computedStyle(website, selector, 'background-color');
+        assert.equal(await background('#stage-slideover-sidebar'), 'rgb(44, 86, 132)');
+        assert.equal(await background('.bg-token-sidebar-surface-primary'), 'rgba(0, 0, 0, 0)');
+        assert.equal(await background('#page-header'), 'rgb(105, 52, 84)');
+        assert.equal(await background('#composer-background'), 'rgb(57, 113, 89)');
+        assert.equal(await background('[data-message-author-role="assistant"]'), 'rgb(62, 83, 97)');
+        assert.equal(await background('#thread'), 'rgba(0, 0, 0, 0)');
+        assert.equal(await computedStyle(website, '#thread-bottom-container', 'background-image', '::before'), 'none');
         await website.click('#prompt-textarea');
         assert.equal(await website.evaluate('document.activeElement.id'), 'prompt-textarea');
       } finally {
-        await website.evaluate('document.querySelector("#integration-chatgpt-adapter").remove()');
+        await clear();
+      }
+    });
+
+    await suite.test('themes DuckDuckGo promotional cards and search panels without coating the canvas', async () => {
+      const duckDuckGo = await browser.open(fixture.root + '/duckduckgo');
+      try {
+        await applyAdapterFixture(dashboard, duckDuckGo, browser.origin, 'duckduckgo.com', {
+          colors: { panel: '#4c6f8a' },
+          background: { mode: 'gradient' },
+          glass: { finish: 'aero', surfaceOpacity: 100 },
+        });
+        for (const selector of [
+          '[data-testid^="cta-cards-"] li:first-child', '[data-testid^="cta-cards-"] li:last-child',
+          '[class*="__chatModeNotice"]', '[class*="inline-ai-search-box-module"]',
+        ]) {
+          assert.equal(await computedStyle(duckDuckGo, selector, 'background-color'), 'rgb(76, 111, 138)');
+          assert.notEqual(await computedStyle(duckDuckGo, selector, 'background-image'), 'none');
+        }
+        assert.equal(await computedStyle(duckDuckGo, 'main', 'background-image'), 'none');
+        assert.equal(await computedStyle(duckDuckGo, 'main', 'background-color'), 'rgba(0, 0, 0, 0)');
+        assert.equal(await computedStyle(duckDuckGo, '#home-content', 'background-image'), 'none');
+        await duckDuckGo.click('textarea[name="q"]');
+        assert.equal(await duckDuckGo.evaluate('document.activeElement.name'), 'q');
+      } finally {
+        await duckDuckGo.close();
       }
     });
 
@@ -377,6 +428,36 @@ for (const kind of matrix === 'all' ? ['chromium', 'firefox'] : [matrix]) {
         read: () => readState(dashboard, browser.origin),
         save: patch => saveState(dashboard, browser.origin, patch),
       });
+    });
+
+    await suite.test('backs Studio headings and settings with opaque, themed panels over wallpaper', async () => {
+      const { ui } = await readState(dashboard, browser.origin);
+      await dashboard.activate();
+      try {
+        await saveState(dashboard, browser.origin, { ui: { dashboard: {
+          ...ui.dashboard,
+          background: { mode: 'image', wallpaper: 'frutiger-aero' },
+          colors: { ...ui.dashboard.colors, panel: '#17384a', text: '#e8f7ff' },
+          glass: { finish: 'aero', surfaceOpacity: 15 },
+        } } });
+        await dashboard.navigate(browser.origin + '/ui/dashboard.html#appearance');
+        await waitFor('wallpaper and settings panels', () => dashboard.evaluate(
+          'Boolean(document.querySelector("body > [data-as-custom-wallpaper]") && document.querySelector(".editor-group"))',
+        ));
+        assert.equal(await computedStyle(dashboard, '.editor-group', 'background-color'), 'rgb(23, 56, 74)');
+        assert.equal(await computedStyle(dashboard, '.editor-group > summary', 'color'), 'rgb(232, 247, 255)');
+        assert.equal(await computedStyle(dashboard, '.editor-group', 'opacity', '::before'), '0.22');
+        assert.equal(await computedStyle(dashboard, 'body > [data-as-custom-wallpaper]', 'content', '::after'), 'none');
+        const wallpaperGroup = await dashboard.evaluate(`[...document.querySelectorAll('.editor-columns > .editor-stack > .editor-group')].findIndex(
+          node => node.querySelector('summary').textContent === 'Wallpaper and backgrounds'
+        )`);
+        await dashboard.click(`.editor-columns > .editor-stack > .editor-group:nth-of-type(${wallpaperGroup + 1}) > summary`);
+        assert.equal(await dashboard.evaluate(`[...document.querySelectorAll('label.editor-check')].find(
+          label => label.textContent === 'Apply glass to the background'
+        ).querySelector('input').checked`), false);
+      } finally {
+        await saveState(dashboard, browser.origin, { ui });
+      }
     });
 
     await suite.test('applies a daily preset, schedules the browser alarm, and expires a dashboard override', async () => {

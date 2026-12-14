@@ -1,5 +1,5 @@
 import { appearanceCSS, normalizeAppearance, surfaceGlass, surfaceLabels } from "../core/appearance.js";
-import { mountSlideshow } from "../core/background.js";
+import { backgroundMaterial, mountSlideshow } from "../core/background.js";
 import { readAssetURL } from "../core/assets.js";
 import { action, cssForEditors, el } from "./editor-controls.js";
 
@@ -78,6 +78,8 @@ export async function applyAppearance(value, { target = "dashboard", scope = ":r
     return destroy;
   }
   entry.layer.dataset.asUiLayer = id;
+  entry.layer.toggleAttribute("data-as-custom-wallpaper",
+    appearance.background.mode !== "original" || Boolean(backgroundMaterial(appearance)));
   entry.style.dataset.asAppearance = id;
   entry.style.textContent = appearanceCSS(appearance, {
     root: scope,

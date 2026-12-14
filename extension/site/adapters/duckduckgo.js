@@ -1,0 +1,37 @@
+// The homepage uses CSS modules for its search component and data-testid
+// attributes for its CTA cards. Match their stable names, without the build hash.
+const home = ':is(main[data-testid="home-desktop"], main[data-testid="home-minimal"])';
+const cards = `${home} [data-testid^="cta-cards-"] > li`;
+const search = ':is(#searchbox_homepage, #search_form, form[data-search-box="toggle"])';
+const searchArea = `${home} [class*="inline-ai-search-box-module"][class*="__wrap"]`;
+const searchNotice = `${home} [class*="search-toggle-box-module"][class*="__chatModeNotice"]`;
+
+export const duckDuckGoSurfaces = Object.freeze({
+  card: `${cards}, main article[data-testid="result"]`,
+  panel: `${searchNotice}, #searchbox-suggestions, ${home} [class*="search-dropdown-module"][class*="__wrap"]`,
+  composer: `${searchArea}, ${search}:not(${searchArea} *)`,
+  sidebar: 'nav[data-testid="sidemenu"]',
+  button: `${cards} > :is(a, button), ${search} button, ${searchArea} button[role="radio"], [data-testid="aichat-button"]`,
+  input: `${search} :is(textarea, input)[name="q"]`,
+  dialog: 'dialog[open], [role="dialog"]',
+  menu: '[role="menu"]',
+});
+
+export function isDuckDuckGo(url) {
+  return ['duckduckgo.com', 'www.duckduckgo.com', 'start.duckduckgo.com'].includes(url.hostname);
+}
+
+export function duckDuckGoStyles(hasWallpaper) {
+  const { card, panel, composer, sidebar } = duckDuckGoSurfaces;
+  const queryWrap = `${search} [class*="search-toggle-box-module"][class*="__queryWrap"]:not([class*="__queryWrapOverLimit"])`;
+  return `
+    :is(${card}, ${panel}, ${composer}, ${sidebar}) {
+      --ds-text-primary: var(--as-surface-ink, var(--as-text)) !important;
+      --ds-surface-primary: var(--as-surface-fill, var(--as-panel)) !important;
+      --ds-surface-secondary: var(--as-surface-fill, var(--as-panel)) !important;
+      --ds-surface-tertiary: var(--as-surface-fill, var(--as-panel)) !important;
+    }
+    :is(${queryWrap}) { background-color: transparent !important; }
+    ${hasWallpaper ? `${home} { background-color: transparent !important; background-image: none !important; }` : ''}
+  `;
+}

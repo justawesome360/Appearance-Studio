@@ -3,6 +3,12 @@ import { normalizeAppearance, surfaceGlass } from "./appearance-model.js";
 import { bundledAssetURL, cssImageURL } from "./assets-css.js";
 import { materialOverlay, materialPattern, rgba } from "./materials.js";
 
+export function backgroundMaterial(appearance) {
+  if (!appearance.background.glassOverlay) return null;
+  const material = surfaceGlass(appearance, "main");
+  return material.finish !== "off" && material.intensity > 0 && material.transparency < 100 ? material : null;
+}
+
 function wallpaper(appearance, assetURL, bundledURL, slideIndex) {
   const { background } = appearance;
   if (background.mode === "slideshow") {
@@ -28,8 +34,8 @@ export function backgroundCSS(value, {
 } = {}) {
   const appearance = normalizeAppearance(value);
   const { background, colors } = appearance;
-  const glass = surfaceGlass(appearance, "main");
-  const renderMaterial = materialPattern(glass, { dark: appearance.scheme === "dark", assetURL, bundledURL });
+  const glass = backgroundMaterial(appearance);
+  const renderMaterial = glass && materialPattern(glass, { dark: appearance.scheme === "dark", assetURL, bundledURL });
   const scope = `:is(${selector})`;
   const declarations = fields => fields.map(field => `${field}${important ? " !important" : ""};`).join("");
   const rule = (target, fields) => `${target}{${declarations(fields)}}`;

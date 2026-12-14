@@ -1,12 +1,11 @@
-import { chatGPTSurfaces, isChatGPT } from './chatgpt.js';
+import { chatGPTStyles, chatGPTSurfaces, isChatGPT } from './chatgpt.js';
+import { duckDuckGoStyles, duckDuckGoSurfaces, isDuckDuckGo } from './duckduckgo.js';
 
 const genericSurfaces = Object.freeze({
-  main: 'body',
-  conversation: 'main',
   nav: 'header > nav',
   sidebar: 'body > aside, main > aside',
-  card: 'main article',
-  panel: 'main > section',
+  card: 'main :is(article, .card, [data-surface="card"])',
+  panel: 'main :is(.panel, [data-surface="panel"])',
   button: 'main button',
   input: 'main input:not([type="hidden"]), main textarea, main select',
   dialog: 'dialog[open], [role="dialog"]',
@@ -16,9 +15,23 @@ const genericSurfaces = Object.freeze({
 });
 
 export function adapterFor(url) {
-  return isChatGPT(url) ? 'chatgpt' : 'website';
+  if (isChatGPT(url)) return 'chatgpt';
+  if (isDuckDuckGo(url)) return 'duckduckgo';
+  return 'website';
 }
 
 export function surfacesFor(url) {
-  return isChatGPT(url) ? chatGPTSurfaces : genericSurfaces;
+  switch (adapterFor(url)) {
+    case 'chatgpt': return chatGPTSurfaces;
+    case 'duckduckgo': return duckDuckGoSurfaces;
+    default: return genericSurfaces;
+  }
+}
+
+export function adapterStyles(url, hasWallpaper, customConversation) {
+  switch (adapterFor(url)) {
+    case 'chatgpt': return chatGPTStyles(hasWallpaper, customConversation);
+    case 'duckduckgo': return duckDuckGoStyles(hasWallpaper);
+    default: return '';
+  }
 }

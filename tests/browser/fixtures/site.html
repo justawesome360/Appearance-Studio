@@ -7,17 +7,25 @@
 </head>
 <body>
   <header id="page-header"><button type="button">Header button</button></header>
-  <nav id="stage-slideover-sidebar" aria-label="Chat history"><a href="/other">History</a></nav>
+  <aside id="stage-slideover-sidebar">
+    <div class="bg-token-sidebar-surface-primary">
+      <nav aria-label="Chat history"><a href="/other">History</a></nav>
+    </div>
+  </aside>
   <main id="thread">
     <h1 class="fixture-target">Appearance Studio fixture</h1>
     <article data-message-author-role="user"><p class="whitespace-pre-wrap">Fixture message</p></article>
     <article data-message-author-role="assistant"><pre><code>const fixture = true;</code></pre></article>
-    <form data-type="unified-composer" id="composer-background">
-      <label for="prompt-textarea">Fixture composer</label>
-      <textarea id="prompt-textarea"></textarea>
-      <input type="file" aria-label="Attach a file">
-      <button type="button" data-testid="send-button">Send</button>
-    </form>
+    <div id="thread-bottom-container">
+      <form data-type="unified-composer">
+        <div id="composer-background">
+          <label for="prompt-textarea">Fixture composer</label>
+          <textarea id="prompt-textarea"></textarea>
+          <input type="file" aria-label="Attach a file">
+          <button type="button" data-testid="send-button">Send</button>
+        </div>
+      </form>
+    </div>
   </main>
   <dialog><p>Fixture dialog</p></dialog>
 </body>

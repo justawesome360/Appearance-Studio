@@ -2,7 +2,7 @@ import { api } from "../core/browser.js";
 import { tokenizeCSS, validateCSS } from "../core/css-security.js";
 import { createProfile, matchProfiles } from "../site/profiles.js";
 import { clearWebsitePreview, previewWebsite } from "../site/client.js";
-import { action, choice, cssForEditors, el, field, historyOf, parseTabId, reportStatus, row } from "./editor-controls.js";
+import { action, choice, cssForEditors, editorPanel, el, field, historyOf, parseTabId, reportStatus, row } from "./editor-controls.js";
 
 const globalTarget = "@global";
 const globalId = "studio-global-css";
@@ -60,7 +60,7 @@ export function mountCssEditor(root, ctx) {
   const drafts = new Map();
   const saved = new Map();
   const page = el("div", "editor-page");
-  const controls = el("div", "editor-stack");
+  const controls = editorPanel("section", "card editor-card editor-stack");
   const actionBar = row();
   const targetOptions = () => ({
     [globalTarget]: "Global stylesheet",
@@ -102,7 +102,7 @@ export function mountCssEditor(root, ctx) {
   live.title = "Isolated CSS sample";
   live.setAttribute("sandbox", "allow-same-origin");
   const side = el("div", "editor-website-picker");
-  const preview = el("section", "card editor-preview-card editor-card editor-stack");
+  const preview = editorPanel("section", "card editor-preview-card editor-card editor-stack");
   preview.append(el("h2", "subheading", "Live CSS preview"), live, side);
   const layout = el("div", "editor-columns");
   const note = el("p", "muted", "Custom CSS can alter page readability and hide controls. External resources and named fonts are blocked. Put animation and transition rules inside a prefers-reduced-motion: no-preference media query.");

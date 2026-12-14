@@ -83,6 +83,20 @@ test('wallpaper filters stay on the independent layers and motion is opt-in', ()
   assert.match(backgroundCSS(defaultAppearance), /display:none/);
 });
 
+test('panel glass leaves the wallpaper clear unless its own overlay is enabled', () => {
+  const appearance = {
+    background: { mode: 'image', image },
+    glass: { finish: 'glossy' },
+  };
+  const options = { assetURL: () => dataImage };
+  assert.equal(normalizeAppearance(appearance).background.glassOverlay, false);
+  assert.doesNotMatch(backgroundCSS(appearance, options), /::after/);
+  assert.match(surfaceCSS(appearance, '.card'), /::before/);
+  const optedIn = { ...appearance, background: { ...appearance.background, glassOverlay: true } };
+  assert.match(backgroundCSS(optedIn, options), /::after/);
+  assert.doesNotMatch(backgroundCSS({ ...optedIn, glass: { finish: 'off' } }, options), /::after/);
+});
+
 test('appearance values and URL resolvers fail closed on malformed input', () => {
   const malicious = normalizeAppearance({
     scheme: '--x:evil',

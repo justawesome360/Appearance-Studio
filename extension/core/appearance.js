@@ -3,7 +3,7 @@ import {
   defaultAppearance, normalizeAppearance, readableInk, surfaceGlass,
 } from "./appearance-model.js";
 import { bundledAssetURL, cssFontURL, cssImageURL } from "./assets-css.js";
-import { backgroundCSS } from "./background.js";
+import { backgroundCSS, backgroundMaterial } from "./background.js";
 import { materialOverlay, materialPattern, rgba } from "./materials.js";
 
 export {
@@ -99,11 +99,15 @@ function rootCSS(appearance, root, rule, { important, websiteLayout, includeBack
       ["color", "var(--as-selection-ink)"],
     ]),
   ];
-  if (includeBackground && background.mode !== "original") {
+  if (includeBackground && (background.mode !== "original" || backgroundMaterial(appearance))) {
     const isDocument = root === ":root" || root === "html";
     const host = isDocument ? target("body") : root;
-    if (isDocument) content.push(rule(root, [["background-color", "var(--as-background)"]]));
-    content.push(rule(host, [["isolation", "isolate"], ["background-color", "transparent"], ["background-image", "none"]]));
+    const layer = [["isolation", "isolate"]];
+    if (background.mode !== "original") {
+      if (isDocument) content.push(rule(root, [["background-color", "var(--as-background)"]]));
+      layer.push(["background-color", "transparent"], ["background-image", "none"]);
+    }
+    content.push(rule(host, layer));
   }
 
   if (scheme === "auto") {
@@ -141,8 +145,8 @@ function surfaceRules(appearance, selector, {
 }) {
   const { colors, border, typography, scheme, autoContrast, background } = appearance;
   const glass = surfaceGlass(appearance, name);
-  const underWallpaper = (name === "main" || name === "conversation") && background.mode !== "original" && !glass.color;
-  const pattern = underWallpaper && name === "main" ? null
+  const underWallpaper = name === "main" && background.mode !== "original" && !glass.color;
+  const pattern = underWallpaper ? null
     : materialPattern(glass, { dark: scheme === "dark", assetURL, bundledURL, imageStyle });
   const rule = styles(important);
   const scope = `:is(${selector})`;
@@ -158,7 +162,8 @@ function surfaceRules(appearance, selector, {
   const striped = border.style === "gradient" && enableBorder;
   const drawOverlay = decorative && pattern && name !== "input";
   const fields = [
-    ["--as-radius", `${border.radius}px`], ["--as-surface", tone], ["color", ink], ["background-color", fill],
+    ["--as-radius", `${border.radius}px`], ["--as-surface", tone],
+    ["--as-surface-fill", fill], ["--as-surface-ink", ink], ["color", ink], ["background-color", fill],
     ["border-radius", "var(--as-radius)"], ["border-width", `${enableBorder ? border.width : 0}px`],
     ["border-style", enableBorder ? "solid" : "none"],
     ["border-color", striped ? "transparent" : outline],

@@ -1,9 +1,9 @@
-import { appearanceCSS, backgroundCSS, surfaceCSS, surfaceGlass } from '../core/appearance.js';
+import { appearanceCSS, backgroundCSS, surfaceCSS } from '../core/appearance.js';
 import { readAssetURL, readBundledURL } from '../core/assets.js';
+import { backgroundMaterial } from '../core/background.js';
 import { validateCSS } from '../core/css-security.js';
 import { resolveAppearance } from '../core/schedule.js';
-import { chatGPTTokens, isChatGPT } from './adapters/chatgpt.js';
-import { surfacesFor } from './adapters/index.js';
+import { adapterStyles, surfacesFor } from './adapters/index.js';
 import { matchProfiles, safeSelector } from './profiles.js';
 
 const backdropSelector = '[data-as-background="website"]';
@@ -25,7 +25,7 @@ export function selectionFor(state, url, dark, preview) {
 
 function backgroundLayer(appearance) {
   return Boolean(appearance && (appearance.background.mode !== 'original'
-    || surfaceGlass(appearance, 'main').finish !== 'off'));
+    || backgroundMaterial(appearance)));
 }
 
 function generatedCSS(elements, appearance, websiteLayout, url, resources) {
@@ -35,14 +35,12 @@ function generatedCSS(elements, appearance, websiteLayout, url, resources) {
   const hasWallpaper = background && background.mode !== 'original';
   const pieces = [];
   if (appearance) {
-    if (!hasWallpaper) {
-      delete selectors.main;
-      if (!Object.hasOwn(appearance.surfaces, 'conversation')) delete selectors.conversation;
-    }
+    const customConversation = !appearance.syncSurfaces && Object.keys(appearance.surfaces.conversation ?? {}).length > 0;
+    if (!customConversation) delete selectors.conversation;
     pieces.push(appearanceCSS(appearance, {
       ...options, root: 'html', surfaces: selectors, includeBackground: false,
     }));
-    if (isChatGPT(url)) pieces.push(chatGPTTokens(hasWallpaper));
+    pieces.push(adapterStyles(url, hasWallpaper, customConversation));
     if (backgroundLayer(appearance)) {
       // Keep wallpaper filters behind the page. Existing text and controls remain in
       // their natural painting order and never become descendants of the wallpaper.

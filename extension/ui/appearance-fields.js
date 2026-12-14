@@ -327,6 +327,12 @@ export function appearanceFields(appearance, options) {
   const background = appearance.background;
   const backgrounds = el("div", "editor-stack");
   backgrounds.append(grid(field("Background type", choice(backgroundModes, background.mode, value => bg("mode", value, "", true)))));
+  if (!isElement) {
+    backgrounds.append(
+      toggle("Apply glass to the background", background.glassOverlay, value => bg("glassOverlay", value)),
+      el("small", "muted", "Uses the Main background material. Cards and controls keep their own glass settings."),
+    );
+  }
   if (background.mode !== "original") {
     const colorFields = [liveColor("colors", "background", "Base color", appearance.colors.background)];
     if (background.mode === "gradient") colorFields.push(

@@ -84,6 +84,7 @@ function backgroundSettings(value) {
     hue: number(background.hue, 0, 360, 0),
     blur: number(background.blur, 0, 36, 0),
     opacity: number(background.opacity, 0, 100, 100),
+    glassOverlay: boolean(background.glassOverlay, false),
     overlay: hexColor(background.overlay, "#141124"),
     overlayOpacity: number(background.overlayOpacity, 0, 100, 0),
     color2: hexColor(background.color2, "#bbd7fb"),

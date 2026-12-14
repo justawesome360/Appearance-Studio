@@ -78,6 +78,38 @@ test('ChatGPT surfaces are isolated from general website selectors', () => {
   assert.equal(surfacesFor(unrelated).composer, undefined);
 });
 
+test('DuckDuckGo styles the desktop CTA cards and search notice only on its own domain', () => {
+  const home = new URL('https://duckduckgo.com/');
+  const unrelated = new URL('https://duckduckgo.com.other.net/');
+  assert.equal(adapterFor(home), 'duckduckgo');
+  assert.match(surfacesFor(home).card, /cta-cards-.*> li/);
+  assert.match(surfacesFor(home).panel, /chatModeNotice/);
+  assert.equal(adapterFor(unrelated), 'website');
+  assert.doesNotMatch(surfacesFor(unrelated).card, /cta-cards/);
+  assert.equal(surfacesFor(unrelated).conversation, undefined);
+});
+
+test('website glass synchronizes bounded surfaces and keeps the original background layer empty', async () => {
+  const url = new URL('https://chatgpt.com/c/fixture');
+  const profile = createProfile({ kind: 'domain', pattern: 'chatgpt.com', appearance: {
+    glass: { finish: 'aero' },
+  } });
+  const state = { enabled: true, profiles: [profile], themes: [] };
+  const original = await renderWebsite(state, url, false);
+  assert.equal(original.hasBackground, false);
+  assert.doesNotMatch(original.css, /:is\(#thread, main\[role="main"\], main\)\{/);
+  profile.appearance = normalizeAppearance({
+    ...profile.appearance,
+    background: { mode: 'gradient' },
+  });
+  const wallpaper = await renderWebsite(state, url, false);
+  assert.equal(wallpaper.hasBackground, true);
+  assert.doesNotMatch(wallpaper.css, /\[data-as-background="website"\]\)::after/);
+  profile.appearance.background.glassOverlay = true;
+  const optedIn = await renderWebsite(state, url, false);
+  assert.match(optedIn.css, /\[data-as-background="website"\]\)::after/);
+});
+
 test('rendering layers the highest appearance, element settings and validated profile CSS', async () => {
   const url = new URL('https://example.test/path');
   const global = createProfile({ id: 'global', kind: 'global', css: 'strong { color: red }' });

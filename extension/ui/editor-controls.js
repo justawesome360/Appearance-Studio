@@ -38,10 +38,16 @@ export function toggle(label, value, onChange) {
 }
 
 export function disclosure(title, content, open = false) {
-  const group = el("details", "editor-group");
+  const group = editorPanel("details", "editor-group");
   group.open = open;
   group.append(el("summary", "", title), content);
   return group;
+}
+
+export function editorPanel(tag, className) {
+  const node = el(tag, `studio-panel ${className}`);
+  node.dataset.asSurface = "panel";
+  return node;
 }
 
 export function grid(...content) {

@@ -6,7 +6,7 @@ import { previewWebsite, clearWebsitePreview, pickElement } from "../site/client
 import { appearanceFields } from "./appearance-fields.js";
 import { createAppearancePreview } from "./appearance-preview.js";
 import { scheduleField } from "./editor-schedule.js";
-import { action, choice, cssForEditors, disclosure, el, field, grid, historyOf, parseTabId, reportStatus, row, toggle } from "./editor-controls.js";
+import { action, choice, cssForEditors, disclosure, editorPanel, el, field, grid, historyOf, parseTabId, reportStatus, row, toggle } from "./editor-controls.js";
 
 const dashboardTarget = "dashboard";
 const popupTarget = "popup";
@@ -63,11 +63,11 @@ export function mountAppearance(root, ctx) {
   status.setAttribute("role", "status");
   const report = (text, error) => reportStatus(status, text, error);
   const preview = createAppearancePreview();
-  const previewCard = el("section", "card editor-card editor-preview-card");
+  const previewCard = editorPanel("section", "card editor-card editor-preview-card");
   previewCard.append(el("h2", "subheading", "Live preview"), preview.root, preview.actions, side);
   const columns = el("div", "editor-columns");
   columns.append(controls, previewCard);
-  const top = el("div", "editor-stack");
+  const top = editorPanel("section", "card editor-card editor-stack");
   const actions = row();
   const canEditTarget = () => Boolean(profileForTarget()) || !target.startsWith(profilePrefix);
   const profileForTarget = () => state.profiles.find(profile => profilePrefix + profile.id === target);
@@ -343,7 +343,7 @@ export function mountAppearance(root, ctx) {
       stageAppearance(source.appearance, "", true);
       report("Appearance copied to this draft.");
     });
-    const header = el("section", "card editor-card editor-stack");
+    const header = editorPanel("section", "card editor-card editor-stack");
     header.append(grid(
       field("Editing appearance for", choice(options, target, useTarget)),
       field("Copy settings from", copyFrom),

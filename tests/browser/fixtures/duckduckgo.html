@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>DuckDuckGo surfaces fixture</title>
+  <style>
+    main, [data-testid^="cta-cards-"] > li, [class*="__chatModeNotice"] { background: white; }
+    form { padding: 1rem; }
+    [data-testid^="cta-cards-"] > li { margin: .5rem; padding: 1rem; }
+  </style>
+</head>
+<body>
+  <main data-testid="home-desktop">
+    <div class="inline-ai-search-box-module-scss-module__fixture__wrap">
+      <form id="searchbox_homepage" data-search-box="toggle" role="search">
+        <div class="search-toggle-box-module-scss-module__fixture__queryWrap">
+          <textarea name="q" aria-label="Search"></textarea>
+          <button type="submit">Search</button>
+        </div>
+      </form>
+    </div>
+    <aside class="search-toggle-box-module-scss-module__fixture__chatModeNotice">Search options</aside>
+    <section id="home-content">
+      <h1>Search tools</h1>
+      <ul data-testid="cta-cards-sadextension">
+        <li class="card-module-scss-module__fixture__primary"><a href="#defaults">Set as default</a></li>
+        <li class="card-module-scss-module__fixture__primary"><a href="#extension">Add extension</a></li>
+      </ul>
+    </section>
+  </main>
+</body>
+</html>

@@ -14,6 +14,13 @@ body {
 #stage-slideover-sidebar {
   background-color: var(--sidebar-surface-primary);
 }
+.bg-token-sidebar-surface-primary, #thread, #thread-bottom-container, #composer-background {
+  background-color: white;
+}
+#thread-bottom-container::before {
+  content: "";
+  background-image: linear-gradient(white, transparent);
+}
 textarea {
   min-height: 4rem;
 }

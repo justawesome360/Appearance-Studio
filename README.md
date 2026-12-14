@@ -21,6 +21,8 @@ Get the browser packages and full source archive from [GitHub Releases](https://
 4. In **Custom CSS**, edit the selected profile’s optional stylesheet. A global profile can carry rules for all granted sites. The editor reports unsupported rules and declarations, and enforces the resource restrictions on import and injection.
 5. In **Privacy & permissions**, review and revoke grants. In **Import & export**, back up local settings and associated assets. Imported site profiles are paused until you review them.
 
+Turn on **Apply glass to the background** under **Wallpaper and backgrounds** if you want glass over the wallpaper. The default keeps wallpaper clear while cards and controls can still use glass. Studio backs its settings with themed panels when a wallpaper is active.
+
 Use **Preset switching** to follow the device color scheme, switch at multiple local times, or set a temporary override. Link the same saved preset from multiple destinations when you want its edits to appear in all of them. Scheduled website switches use browser alarms. Open extension pages use events and a timer for the next change. When the browser sleeps, the effective appearance is recalculated once the relevant page or tab resumes.
 
 ## Build and test

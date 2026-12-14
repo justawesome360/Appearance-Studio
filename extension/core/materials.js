@@ -78,7 +78,8 @@ export function materialOverlay(pattern, glass, transparentBase = false) {
     "content:\"\"", "position:absolute", "inset:0", "pointer-events:none",
     `z-index:${transparentBase ? -1 : 2}`, `border-radius:${radius}`,
     `background:${pattern.pattern}`, `mask:${pattern.mask}`, `background-blend-mode:${pattern.blend}`,
-    `opacity:${pattern.opacity}`, `filter:saturate(${glass.saturation / 100}) blur(${glass.blur}px)`,
+    `--as-material-opacity:${pattern.opacity}`, "opacity:var(--as-material-opacity)",
+    `filter:saturate(${glass.saturation / 100}) blur(${glass.blur}px)`,
     `clip-path:inset(0 round ${transparentBase ? "var(--as-radius, 0px)" : "0px"})`,
   ];
 }
