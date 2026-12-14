@@ -21,7 +21,7 @@ Work & Away revision `e33fc67c9bfb2a460c866b3ac4750bd362246239` supplied the bun
 | Check | Result |
 | --- | --- |
 | Node.js 24.22.3 | 29 unit tests passed. Syntax checks and both MV3 builds passed. |
-| Chrome for Testing 143.0.7499.4 on Linux | 18 tests passed, covering the installed unpacked build, native toolbar popup, device scheme changes, and profile and asset persistence across a browser process restart. |
+| Chrome for Testing 143.0.7499.4 on Linux | 19 tests passed, covering installation from the packaged build and directly from the source folder, the native toolbar popup, device scheme changes, and persistence across a browser process restart. |
 | Firefox ESR 128.14.0 on Linux | 16 tests passed with the temporary ZIP add-on, including the independent popup document. |
 | Additional Chromium renderer fixture | 249 assertions passed across all 44 themes and 15 glass finishes, including wallpaper decoding, background click-through and reduced motion. |
 

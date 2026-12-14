@@ -7,7 +7,9 @@ Appearance Studio is a local-first Manifest V3 extension for customizing website
 
 Get the browser packages and full source archive from [GitHub Releases](https://github.com/justawesome360/Appearance-Studio/releases/latest).
 
-- **Chromium, Chrome, Vivaldi, Brave, and Edge.** Unzip the Chromium package. Open the browser’s extension management page, enable **Developer mode**, choose **Load unpacked**, and select the folder that contains `manifest.json`.
+- **Chromium, Chrome, Vivaldi, Brave, and Edge.** Open your browser’s extensions page, enable **Developer mode**, and choose **Load unpacked**.
+  - For the Chromium release ZIP, extract it and select the folder that contains `manifest.json`.
+  - For a fresh **Code → Download ZIP** from `main`, extract it and select the `extension/` folder inside it.
 - **Firefox.** Open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and select the Firefox ZIP or its extracted `manifest.json`. A temporary add-on lasts until Firefox restarts. Permanent installation in normal release Firefox requires a Mozilla-signed XPI. The provided Firefox package is unsigned.
 - Pin **Appearance Studio** to your toolbar if you want quick access. Open the popup on a regular website to create and enable a profile. Use **Open Studio** for the full dashboard.
 
@@ -46,7 +48,7 @@ STUDIO_BROWSER=firefox FIREFOX_BIN=/path/to/firefox GECKODRIVER_BIN=/path/to/gec
 - `extension/site/` contains matching, permissions, the isolated page bridge, website rendering, and adapters. The top-frame bridge manages only its own styles and optional wallpaper elements.
 - `extension/background.js` manages the site bridge lifecycle, permission and settings changes, and scheduled refreshes.
 - `extension/ui/` contains the popup, dashboard, editors, gallery, and preview rendering. The dashboard and popup may share settings or use independent appearance.
-- `scripts/build.mjs` generates the two browser-specific MV3 manifests and packages the extension.
+- `extension/manifest.json` is the Chromium manifest. `scripts/build.mjs` derives the Firefox manifest from it and builds both packages.
 
 Profile precedence runs from global to subdomains, exact domain, URL prefix, and exact URL. More specific patterns of the same kind apply later. For equal matches, later profiles in the user’s order win. The most specific enabled profile with an appearance supplies the theme. Matching element overrides and custom styles layer after it.
 

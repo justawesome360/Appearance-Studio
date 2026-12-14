@@ -85,7 +85,7 @@ async function grant(browser, dashboard) {
   await dashboard.evaluate('document.querySelector("#integration-grant").remove()');
 }
 
-async function install(kind) {
+async function install(kind, chromiumExtensionDir = join(dist, 'chromium')) {
   if (kind === 'firefox') return startFirefox({
     binary: process.env.FIREFOX_BIN || '/usr/bin/firefox',
     geckodriver: process.env.GECKODRIVER_BIN || 'geckodriver',
@@ -97,7 +97,7 @@ async function install(kind) {
     const browser = await startChromium({
       binary: process.env.CHROMIUM_BIN || '/usr/bin/chromium',
       profile,
-      extensionDir: join(dist, 'chromium'),
+      extensionDir: chromiumExtensionDir,
       sandbox: process.env.STUDIO_CHROMIUM_NO_SANDBOX !== '1',
     });
     return { ...browser, close: async () => {
@@ -445,6 +445,15 @@ for (const kind of matrix === 'all' ? ['chromium', 'firefox'] : [matrix]) {
 }
 
 if (matrix !== 'firefox') {
+  test('chromium loads the extension source folder without a build', async (suite) => {
+    const source = fileURLToPath(new URL('../../extension/', import.meta.url));
+    const browser = await install('chromium', source);
+    suite.after(() => browser.close());
+    const dashboard = await browser.open(browser.origin + '/ui/dashboard.html');
+    await waitFor('source dashboard', () => dashboard.evaluate('Boolean(document.querySelector(".hero h1"))'));
+    assert.equal(await dashboard.evaluate('chrome.runtime.getManifest().action.default_popup'), 'ui/popup.html');
+  });
+
   test('chromium retains a profile and its image after a browser process restart', async () => {
     const profile = await mkdtemp(join(tmpdir(), 'appearance-studio-restart-'));
     const launch = () => startChromium({
