@@ -9,26 +9,30 @@
   const stylesheetAttribute = 'data-as-website-style';
   const stylesheetMarker = ':not(*) { --as-website-style: 1; }';
   const textureAttribute = 'data-as-website-texture';
+  const pageDiscovery = globalThis[Symbol.for('appearance-studio.page-discovery')]();
   const bookmark = { href: location.href };
   const textureHosts = new Map();
   let styles = [];
   let styleNodes = [];
   let lastCss = null;
   let textureSelector = '';
-  let textureTimer;
+  let pageLayout = null;
+  let layoutTimer;
   let background;
   let slideshow;
   let refreshTimer;
   let previewExpiry;
   let picker;
 
-  const textureObserver = new MutationObserver(records => {
-    if (textureTimer !== undefined || !records.some(record => record.type === 'attributes'
-      || [...record.addedNodes, ...record.removedNodes].some(node => node.nodeType === Node.ELEMENT_NODE))) return;
-    textureTimer = setTimeout(() => {
-      textureTimer = undefined;
-      refreshTextures();
-    }, 120);
+  const layoutObserver = new MutationObserver(records => {
+    if (pageLayout) {
+      for (const record of records) {
+        if (record.type === 'attributes') pageDiscovery.invalidate(record.target);
+      }
+    }
+    if ((background && !background.isConnected) || records.some(record => !background?.contains(record.target) && (record.type === 'attributes'
+      || [...record.addedNodes, ...record.removedNodes].some(node => node.nodeType === Node.ELEMENT_NODE
+        && !node.matches('as-website-texture, [data-as-background]'))))) scheduleLayout();
   });
 
   function send(action, fields) {
@@ -90,6 +94,10 @@
     }
     for (const host of document.querySelectorAll(`[${textureAttribute}]`)) host.removeAttribute(textureAttribute);
     for (const layer of document.querySelectorAll('as-website-texture[inert][aria-hidden="true"]')) layer.remove();
+    for (const element of document.querySelectorAll('[data-as-page-canvas], [data-as-found-surface]')) {
+      element.removeAttribute('data-as-page-canvas');
+      element.removeAttribute('data-as-found-surface');
+    }
   }
 
   function chooseSheets(css, customCss) {
@@ -131,7 +139,7 @@
   }
 
   function clearSheets() {
-    clearTextures();
+    clearLayout();
     if (styles.length) {
       document.adoptedStyleSheets = document.adoptedStyleSheets.filter(sheet => !styles.includes(sheet));
       styles = [];
@@ -192,9 +200,6 @@
   }
 
   function clearTextures() {
-    textureObserver.disconnect();
-    clearTimeout(textureTimer);
-    textureTimer = undefined;
     for (const [element, layer] of textureHosts) {
       element.removeAttribute(textureAttribute);
       layer?.remove();
@@ -203,16 +208,55 @@
     textureSelector = '';
   }
 
-  function applyTextures(selector, sheetsChanged) {
-    if (selector === textureSelector && !sheetsChanged) return;
+  function stopLayoutObservation() {
+    layoutObserver.disconnect();
+    window.removeEventListener('scroll', scheduleLayout, true);
+    window.removeEventListener('resize', scheduleLayout);
+    clearTimeout(layoutTimer);
+    layoutTimer = undefined;
+  }
+
+  function clearLayout() {
+    stopLayoutObservation();
     clearTextures();
-    textureSelector = selector;
-    if (!selector) return;
+    pageDiscovery.clear();
+    pageLayout = null;
+  }
+
+  function refreshLayout() {
+    if (background && !background.isConnected && document.body) document.body.prepend(background);
+    if (pageLayout) pageDiscovery.refresh(pageLayout);
     refreshTextures();
-    textureObserver.observe(document.documentElement, {
+  }
+
+  function scheduleLayout() {
+    if ((!pageLayout && !textureSelector) || document.hidden || layoutTimer !== undefined) return;
+    layoutTimer = setTimeout(() => {
+      layoutTimer = undefined;
+      if (api.runtime?.id) refreshLayout();
+    }, 120);
+  }
+
+  function applyLayout(layout, selector, sheetsChanged) {
+    const settingsChanged = JSON.stringify(layout) !== JSON.stringify(pageLayout);
+    if (!settingsChanged && selector === textureSelector && !sheetsChanged) return;
+    stopLayoutObservation();
+    clearTextures();
+    if (settingsChanged) pageDiscovery.clear();
+    pageLayout = layout;
+    textureSelector = selector;
+    if (!layout && !selector) return;
+    refreshLayout();
+    layoutObserver.observe(document.documentElement, {
       childList: true, subtree: true, attributes: true,
-      attributeFilter: ['class', 'id', 'role', 'data-surface', 'data-testid', 'open'],
+      attributeFilter: layout
+        ? ['class', 'id', 'role', 'data-surface', 'data-testid', 'open', 'hidden', 'inert', 'popover', 'aria-hidden', 'aria-modal', 'style']
+        : ['class', 'id', 'role', 'data-surface', 'data-testid', 'open'],
     });
+    if (layout) {
+      window.addEventListener('scroll', scheduleLayout, { capture: true, passive: true });
+      window.addEventListener('resize', scheduleLayout);
+    }
   }
 
   function createBackground() {
@@ -322,6 +366,7 @@
     }
     if (slideshow?.loaded) planSlide();
     else if (slideshow) void changeSlide(slideshow.index);
+    scheduleLayout();
     navigationChanged();
   }
 
@@ -447,7 +492,7 @@
     if (message.url !== location.href || !document.body) return { ok: false, stale: true };
     const sheetsChanged = chooseSheets(message.css, message.customCss);
     applyBackground(message.hasBackground, message.slideshow);
-    applyTextures(message.textureSelector ?? '', sheetsChanged);
+    applyLayout(message.pageLayout ?? null, message.textureSelector ?? '', sheetsChanged);
     clearTimeout(previewExpiry);
     if (message.previewUntil) {
       previewExpiry = setTimeout(scheduleRefresh, Math.max(0, message.previewUntil - Date.now()) + 50);

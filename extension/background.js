@@ -43,7 +43,7 @@ async function ensureBridge(tabId) {
   const existing = await sendToTab(tabId, 'status');
   if (existing) return existing;
   try {
-    await api.scripting.executeScript({ target: { tabId }, files: ['site/bridge.js'] });
+    await api.scripting.executeScript({ target: { tabId }, files: ['site/discovery.js', 'site/bridge.js'] });
   } catch {
     return null;
   }

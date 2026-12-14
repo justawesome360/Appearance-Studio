@@ -3,20 +3,27 @@ import { duckDuckGoStyles, duckDuckGoSurfaces, isDuckDuckGo } from './duckduckgo
 import { googleTranslateStyles, isGoogleTranslate, translateSurfaces } from './google-translate.js';
 
 const content = ':where(main, [role="main"])';
-const canvas = ':is(main, [role="main"], [data-surface="canvas"])';
+const canvas = ':is(main, [role="main"], [data-surface="canvas"], [data-as-page-canvas])';
 const panelOnly = `:not(${canvas}, :has(${canvas}))`;
 
 const genericSurfaces = Object.freeze({
   nav: 'header > nav',
-  sidebar: 'body > aside, main > aside',
+  sidebar: 'body > aside, main > aside, [role="complementary"]',
   card: `${content} :is(article, [role="article"], .card, .tile, [data-surface="card"], [data-surface="tile"], [data-testid$="-card"], [data-testid$="-tile"])${panelOnly}`,
   panel: `${content} :is(.panel, [data-surface="panel"])${panelOnly}`,
-  button: 'main button',
-  input: 'main input:not([type="hidden"]), main textarea, main select',
+  button: `${content} button`,
+  input: `${content} :is(input:not([type="hidden"]), textarea, select)`,
   dialog: 'dialog[open], [role="dialog"]',
   menu: '[role="menu"]',
   code: 'main pre',
   tooltip: '[role="tooltip"]',
+});
+
+export const discoveredSurfaces = Object.freeze({
+  card: '[data-as-found-surface="card"]',
+  panel: '[data-as-found-surface="panel"]',
+  composer: '[data-as-found-surface="composer"]',
+  nav: '[data-as-found-surface="nav"]',
 });
 
 export function adapterFor(url) {

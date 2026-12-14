@@ -3,10 +3,15 @@ import { readAssetURL, readBundledURL } from '../core/assets.js';
 import { backgroundMaterial } from '../core/background.js';
 import { validateCSS } from '../core/css-security.js';
 import { resolveAppearance } from '../core/schedule.js';
-import { adapterStyles, surfacesFor } from './adapters/index.js';
+import { adapterFor, adapterStyles, discoveredSurfaces, surfacesFor } from './adapters/index.js';
 import { matchProfiles, safeSelector } from './profiles.js';
 
 const backdropSelector = '[data-as-background="website"]';
+const canvasCSS = `
+  :where([data-as-page-canvas~="fill"]){background-color:transparent!important}
+  :where([data-as-page-canvas~="before"])::before,
+  :where([data-as-page-canvas~="after"])::after{background-color:transparent!important}
+`;
 const maxGeneratedLength = 24_000_000;
 const maxElementOverrides = 96;
 const maxAssetLength = 18_000_000;
@@ -28,7 +33,7 @@ function backgroundLayer(appearance) {
     || backgroundMaterial(appearance)));
 }
 
-function generateStyles(elements, appearance, websiteLayout, url, resources) {
+function generateStyles(elements, appearance, websiteLayout, url, discover, resources) {
   const websiteTextures = new Set();
   const options = { ...resources, important: true, websiteLayout, websiteTextures };
   const selectors = { ...surfacesFor(url) };
@@ -40,8 +45,10 @@ function generateStyles(elements, appearance, websiteLayout, url, resources) {
     if (!customConversation) delete selectors.conversation;
     pieces.push(appearanceCSS(appearance, {
       ...options, root: 'html', surfaces: selectors, includeBackground: false,
+      detectedSurfaces: discover ? discoveredSurfaces : undefined,
     }));
     pieces.push(adapterStyles(url, hasWallpaper, customConversation));
+    if (discover) pieces.push(canvasCSS);
     if (backgroundLayer(appearance)) {
       // Keep wallpaper filters behind the page. Existing text and controls remain in
       // their natural painting order and never become descendants of the wallpaper.
@@ -79,7 +86,8 @@ export async function renderWebsite(state, url, dark, preview) {
   const { active, appearance, websiteLayout } = selectionFor(state, url, dark, preview);
   if (!active.length) return null;
   const elements = active.flatMap(profile => profile.elements).slice(-maxElementOverrides);
-  const generate = resources => generateStyles(elements, appearance, websiteLayout, url, resources);
+  const discover = Boolean(appearance && adapterFor(url) === 'website');
+  const generate = resources => generateStyles(elements, appearance, websiteLayout, url, discover, resources);
   const localKeys = new Set();
   const bundledKeys = new Set();
   generate({
@@ -118,6 +126,11 @@ export async function renderWebsite(state, url, dark, preview) {
     ...styles,
     customCss: customPieces.join('\n'),
     hasBackground: backgroundLayer(appearance),
+    pageLayout: discover ? {
+      revealCanvas: background.mode !== 'original',
+      knownSurfaces: Object.values(surfacesFor(url)).join(','),
+      selectedElements: elements.map(({ selector }) => safeSelector(selector)).filter(Boolean).join(','),
+    } : null,
     slideshow: background?.mode === 'slideshow' && background.slides.length ? {
       ids: background.slides, interval: background.interval, shuffle: background.shuffle,
     } : null,

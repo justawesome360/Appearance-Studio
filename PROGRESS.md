@@ -1,13 +1,13 @@
 # Development progress
 
-Appearance Studio 1.1.0 has Chromium and Firefox packages and a source archive. The extension runs locally. Firefox supports temporary installation with the unsigned package.
+Appearance Studio 1.2.0 has Chromium and Firefox packages and a source archive. The extension runs locally. Firefox supports temporary installation with the unsigned package.
 
 ## Completed
 
 - MV3 foundation with optional per-site grants, a separate global grant, profile matching, exclusions, precedence, and reversible styling for normal and single-page navigation.
 - Shared appearance model with 44 bundled themes, 15 finishes, 24 bundled wallpapers, five raster glass textures, local fonts, separate background effects, and up to 24 local images per slideshow.
 - Dashboard, toolbar popup, theme gallery, profile and appearance editors, independent layouts, permissions, backup and restore. Site, dashboard, and popup appearances can operate independently or follow a shared preset.
-- Website rendering with DuckDuckGo, ChatGPT, and Codex web surface rules, visual element picking, temporary website previews, and a resource-free CSS editor.
+- Website rendering with automatic page background and panel detection, dedicated site adapters, visual element picking, temporary website previews, and a resource-free CSS editor.
 - Wallpaper glass is opt-in. Studio gives settings and section headings their own themed reading surfaces over wallpaper.
 - Device scheme switching, multiple daily times, temporary overrides, local palette extraction, and versioned profiles, presets and backups with associated assets.
 
@@ -22,13 +22,15 @@ Work & Away revision `e33fc67c9bfb2a460c866b3ac4750bd362246239` supplied the bun
 | Check | Result |
 | --- | --- |
 | Node.js 24.22.3 | 32 unit tests passed. Syntax checks and both MV3 builds passed. |
-| Chrome for Testing 143.0.7499.4 on Linux | 26 tests passed, including the website picker and global theme application. |
-| Firefox ESR 128.14.0 on Linux | 21 tests passed with the temporary ZIP add-on. |
+| Chrome for Testing 143.0.7499.4 on Linux | 27 tests passed, including automatic page background and surface detection. |
+| Firefox ESR 128.14.0 on Linux | 22 tests passed with the temporary ZIP add-on. |
 | Additional Chromium renderer fixture | 249 assertions passed across all 44 themes and 15 glass finishes, including wallpaper decoding, background click-through and reduced motion. |
 
 Both browser suites checked optional grants and revocation, website CSS application and removal, SPA navigation, element picking and overrides, editor previews, denied resource loads, local assets and slideshow navigation, theme search, transfer validation, daily alarm creation, temporary override expiry, and full reset. Regressions covered generic tiles, DuckDuckGo cards, ChatGPT panels, and Studio settings over wallpaper. Chromium exercised both site adapters through the installed extension on local fixtures. The upgrade from 1.0.0 was also checked on DuckDuckGo's published desktop markup offline. ChatGPT and Codex coverage used local layouts, with Codex selectors checked against the published web assets.
 
 Both browsers verified independent texture and backdrop blur on website tiles, including tiles added after page load and tiles with two native decorations. Fixtures cover the DuckDuckGo results layout, Google Translate panes, Studio panel transparency, and text outlines. The installed Chromium build was also checked against Google Translate's published markup offline.
+
+The Chromium upgrade was tested on published markup from Google Search, Wikipedia, and Hacker News offline. The generic media app fixture covers nested opaque containers, repeated media cards, layered search controls, and automatic recovery when the page replaces its layout and removes the wallpaper node. Live YouTube was inaccessible in the test environment.
 
 ## Known limits and manual verification
 

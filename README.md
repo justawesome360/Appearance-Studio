@@ -24,6 +24,8 @@ Get the browser packages and full source archive from [GitHub Releases](https://
 
 Turn on **Apply glass to the background** under **Wallpaper and backgrounds** if you want glass over the wallpaper. The default keeps wallpaper clear while cards and controls can still use glass. Studio backs its settings with themed panels when a wallpaper is active.
 
+On unfamiliar websites, Appearance Studio uses visible layout and native styles to find solid page backgrounds, search boxes, cards, and panels. A custom wallpaper shows through detected page backgrounds. Use the element picker for surfaces that need a manual adjustment.
+
 In a theme preview, **Select websites…** lets you check saved profiles or enter a domain. **Apply to all websites** uses a global profile and updates enabled graphical profiles after you grant access.
 
 For the dashboard, **Use custom panel transparency in Studio** under **Wallpaper and backgrounds** lets the Studio panels use your glass opacity. **Text outline** under **Typography and density** offers light and dark high-contrast text.
@@ -61,7 +63,7 @@ Profile precedence runs from global to subdomains, exact domain, URL prefix, and
 
 ## Known limitations
 
-- Browser-protected pages are unavailable for customization. The picker and generated appearance target the top frame. Some sites use shadow roots, embedded frames, or elaborate backgrounds that require site-specific CSS.
+- Browser-protected pages are unavailable for customization. The picker and generated appearance target the top frame. Embedded players, shadow trees, and backgrounds painted as artwork can limit automatic coverage.
 - ChatGPT and Codex web selectors are maintained in a dedicated adapter. The page can change independently of the extension. See PROGRESS.md for the exact verification coverage.
 - Websites can override styles through their own cascade and DOM updates. Browser policies can limit font or image display.
 - Advanced CSS uses a restricted grammar. Rules requiring remote resources, CSS variables or substitutions, arbitrary font families, or nested selectors are rejected.

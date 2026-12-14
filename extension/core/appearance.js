@@ -149,7 +149,7 @@ function shadowsFor(appearance, glass, outline) {
 }
 
 function surfaceRules(appearance, selector, {
-  name, important, decorative, websiteLayout, websiteTextures, assetURL, bundledURL, imageStyle, inheritPalette,
+  name, important, decorative, websiteLayout, websiteTextures, assetURL, bundledURL, imageStyle, inheritPalette, preserveBox,
 }) {
   const { colors, border, typography, scheme, autoContrast, background } = appearance;
   const glass = surfaceGlass(appearance, name);
@@ -174,10 +174,13 @@ function surfaceRules(appearance, selector, {
   const fields = [
     ["--as-radius", `${border.radius}px`], ["--as-surface", tone],
     ["--as-surface-fill", fill], ["--as-surface-ink", ink], ["color", ink], ["background-color", fill],
-    ["border-radius", "var(--as-radius)"], ["border-width", `${enableBorder ? border.width : 0}px`],
+    ["border-radius", "var(--as-radius)"],
+  ];
+  if (!preserveBox) fields.push(
+    ["border-width", `${enableBorder ? border.width : 0}px`],
     ["border-style", enableBorder ? "solid" : "none"],
     ["border-color", striped ? "transparent" : outline],
-  ];
+  );
   if (websiteTextures) fields.push(["--as-site-texture", siteTexture ? "1" : "0"]);
   // Disable effect layers when no backdrop is available and keep replaced controls sharp.
   const backdrop = name !== "input" && name !== "button" ? glass.backdrop : 0;
@@ -188,7 +191,7 @@ function surfaceRules(appearance, selector, {
   if (pattern && !drawOverlay) {
     fields.push(["background", pattern.backdrop], ["background-color", fill]);
   }
-  if (striped) {
+  if (striped && !preserveBox) {
     if (!important || !pattern || drawOverlay) {
       fields.push(["background", `linear-gradient(${fill},${fill}) padding-box,linear-gradient(135deg,${colors.accent},${colors.accent2}) border-box`]);
     } else {
@@ -196,6 +199,7 @@ function surfaceRules(appearance, selector, {
     }
   }
   const shadows = underWallpaper ? [] : shadowsFor(appearance, glass, outline);
+  if (preserveBox && enableBorder) shadows.unshift(`inset 0 0 0 ${border.width}px ${outline}`);
   const pulse = border.style === "glow" && border.pulse && shadows.length;
   if (shadows.length && !pulse) fields.push(["box-shadow", shadows.join(",")]);
   if (glass.color && autoContrast) fields.push(["--as-text", ink]);
@@ -261,7 +265,7 @@ export function surfaceCSS(value, selector, {
 }
 
 export function appearanceCSS(value, {
-  root = ":root", surfaces = {}, assetURL = () => null, bundledURL = bundledAssetURL,
+  root = ":root", surfaces = {}, detectedSurfaces = {}, assetURL = () => null, bundledURL = bundledAssetURL,
   important = false, slideIndex = 0, includeBackground = true, includeRoot = true, websiteLayout = false, websiteTextures,
   backgroundSelector = "[data-as-background]", backgroundPosition = "fixed", decorative = !important,
 } = {}) {
@@ -281,11 +285,14 @@ export function appearanceCSS(value, {
   if (includeBackground) result.push(backgroundCSS(appearance, {
     selector: backgroundSelector, assetURL, bundledURL, slides: [slideIndex, null], important, position: backgroundPosition,
   }));
-  for (const [name, selector] of Object.entries(surfaces)) {
-    if (!selector) continue;
-    result.push(surfaceRules(appearance, selector, {
-      name, assetURL, bundledURL, imageStyle, important, decorative, websiteLayout, websiteTextures, inheritPalette: true,
-    }));
+  for (const [group, detected] of [[surfaces, false], [detectedSurfaces, true]]) {
+    for (const [name, selector] of Object.entries(group)) {
+      if (!selector) continue;
+      result.push(surfaceRules(appearance, selector, {
+        name, assetURL, bundledURL, imageStyle, important, decorative, websiteLayout, websiteTextures, inheritPalette: true,
+        preserveBox: detected && !websiteLayout,
+      }));
+    }
   }
   if (imageVars.size) result.push(rule(root, Array.from(imageVars)));
   return result.filter(Boolean).join("\n");

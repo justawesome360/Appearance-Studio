@@ -11,12 +11,13 @@ import { waitFor } from './harness.mjs';
 import { checkEditors } from './editors.mjs';
 
 const dist = fileURLToPath(new URL('../../dist/', import.meta.url));
-const [html, css, duckDuckGoHtml, codexHtml, translateHtml] = await Promise.all([
+const [html, css, duckDuckGoHtml, codexHtml, translateHtml, applicationHtml] = await Promise.all([
   readFile(new URL('./fixtures/site.html', import.meta.url)),
   readFile(new URL('./fixtures/site.css', import.meta.url)),
   readFile(new URL('./fixtures/duckduckgo.html', import.meta.url)),
   readFile(new URL('./fixtures/codex.html', import.meta.url)),
   readFile(new URL('./fixtures/translate.html', import.meta.url)),
+  readFile(new URL('./fixtures/application.html', import.meta.url)),
 ]);
 const matrix = process.env.STUDIO_BROWSER ?? 'chromium';
 const hosts = ['http://localhost/*'];
@@ -39,6 +40,8 @@ async function startFixture() {
       response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(codexHtml);
     } else if (request.url === '/translate') {
       response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(translateHtml);
+    } else if (request.url === '/application') {
+      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(applicationHtml);
     } else if (request.url === '/forbidden.png') {
       resourceLoads.push(request.url);
       response.writeHead(404).end();
@@ -357,7 +360,71 @@ for (const kind of matrix === 'all' ? ['chromium', 'firefox'] : [matrix]) {
       await saveState(dashboard, browser.origin, { profiles: [siteProfile] });
     });
 
+    await suite.test('reveals wallpaper through unfamiliar app shells and discovers bounded components', async () => {
+      const app = await browser.open(fixture.root + '/application');
+      const backgroundColor = (selector, pseudo = null) => computedStyle(app, selector, 'background-color', pseudo);
+      try {
+        assert.equal(await backgroundColor('#app'), 'rgb(240, 241, 244)');
+        assert.equal(await backgroundColor('main'), 'rgb(250, 250, 250)');
+        const replacement = { ...siteProfile, appearanceEnabled: true, appearance: {
+          background: { mode: 'image', wallpaper: 'frutiger-aero' },
+          colors: { panel: '#4c6f8a' },
+          glass: { finish: 'aero', blur: 8, surfaceOpacity: 100 },
+          border: { width: 4 },
+        } };
+        await saveState(dashboard, browser.origin, { profiles: [replacement] });
+        await waitFor('all page canvas layers clear', async () =>
+          (await backgroundColor('#app')) === 'rgba(0, 0, 0, 0)'
+          && (await backgroundColor('main')) === 'rgba(0, 0, 0, 0)');
+        assert.equal(await backgroundColor('#route'), 'rgba(0, 0, 0, 0)');
+        assert.equal(await backgroundColor('#route', '::before'), 'rgba(0, 0, 0, 0)');
+        assert.match(await computedStyle(app, '[data-as-wallpaper="0"]', 'background-image'), /^url\("data:image\//);
+        assert.equal(await computedStyle(app, '[data-as-background="website"]', 'content', '::after'), 'none');
+        assert.equal(await computedStyle(app, '.g8', 'backdrop-filter'), 'none');
+        assert.equal(await backgroundColor('.g8'), 'rgb(76, 111, 138)');
+        assert.equal(await backgroundColor('.g9'), 'rgba(0, 0, 0, 0)');
+        for (const selector of ['clip-entry:first-child', 'clip-entry:last-child', '.j7']) {
+          assert.equal(await backgroundColor(selector), 'rgb(76, 111, 138)');
+          assert.match(await computedStyle(app, selector, 'filter', '::before'), /blur\(8px\)/);
+        }
+        assert.equal(await computedStyle(app, '.j7', 'border-top-width'), '1px');
+        assert.match(await computedStyle(app, '.j7', 'box-shadow'), /4px inset|inset .*4px/);
+        assert.equal(await backgroundColor('.rail'), 'rgb(245, 245, 245)');
+        assert.match(await computedStyle(app, '.a1', 'background-image'), /^linear-gradient/);
+        assert.equal(await computedStyle(app, 'img', 'filter'), 'none');
+        await app.click('#lookup');
+        assert.equal(await app.evaluate('document.activeElement.id'), 'lookup');
+
+        await app.evaluate(`(() => {
+          const route = document.querySelector('#route');
+          const replacement = document.createElement('route-frame');
+          replacement.id = 'next-route';
+          replacement.style.backgroundColor = 'rgb(199, 200, 201)';
+          replacement.style.position = 'fixed';
+          replacement.style.inset = '0';
+          replacement.append(...route.childNodes);
+          route.replaceWith(replacement);
+          document.querySelector('[data-as-background="website"]').remove();
+          document.querySelector('#shade').hidden = false;
+        })()`);
+        await waitFor('replacement shell clears without a navigation', async () =>
+          (await backgroundColor('#next-route')) === 'rgba(0, 0, 0, 0)'
+          && await app.evaluate('document.querySelectorAll("[data-as-background=website]").length === 1'));
+        assert.equal(await backgroundColor('#shade'), 'rgb(31, 44, 57)');
+        await saveState(dashboard, browser.origin, { profiles: [siteProfile] });
+        await waitFor('native app surfaces restored', async () =>
+          (await backgroundColor('#next-route')) === 'rgb(199, 200, 201)');
+        assert.equal(await backgroundColor('#app'), 'rgb(240, 241, 244)');
+        assert.equal(await backgroundColor('.g9'), 'rgb(255, 255, 255)');
+        assert.ok(await app.evaluate('!document.querySelector("[data-as-page-canvas], [data-as-found-surface], [data-as-background]")'));
+      } finally {
+        await dashboard.activate();
+        await app.close();
+      }
+    });
+
     await suite.test('blurs website glass texture separately and preserves native decorations', async () => {
+      await website.activate();
       const profile = { ...siteProfile, appearanceEnabled: true, appearance: {
         background: { mode: 'gradient' },
         glass: { finish: 'aero', blur: 28, backdrop: 9, surfaceOpacity: 0 },
