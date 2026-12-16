@@ -12,7 +12,7 @@ Get the browser packages and full source archive from [GitHub Releases](https://
   - For a fresh **Code → Download ZIP** from `main`, extract it and select the `extension/` folder inside it.
   - To update an unpacked install, replace the files in the folder you originally loaded, then click **Reload** for Appearance Studio. Keeping the same folder preserves your profiles.
 - **Firefox.** Open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and select the Firefox ZIP or its extracted `manifest.json`. A temporary add-on lasts until Firefox restarts. Permanent installation in normal release Firefox requires a Mozilla-signed XPI. The provided Firefox package is unsigned.
-- Pin **Appearance Studio** to your toolbar if you want quick access. Open the popup on a regular website to create and enable a profile. Use **Open Studio** for the full dashboard.
+- Pin **Appearance Studio** to your toolbar if you want quick access. Open the popup on a regular website to create and enable a profile. Use **Open Dashboard** for all settings.
 
 ## Customize
 
@@ -22,15 +22,17 @@ Get the browser packages and full source archive from [GitHub Releases](https://
 4. In **Custom CSS**, edit the selected profile’s optional stylesheet. A global profile can carry rules for all granted sites. The editor reports unsupported rules and declarations, and enforces the resource restrictions on import and injection.
 5. In **Privacy & permissions**, review and revoke grants. In **Import & export**, back up local settings and associated assets. Imported site profiles are paused until you review them.
 
-Turn on **Apply glass to the background** under **Wallpaper and backgrounds** if you want glass over the wallpaper. The default keeps wallpaper clear while cards and controls can still use glass. Studio backs its settings with themed panels when a wallpaper is active.
+Turn on **Apply glass to the background** under **Wallpaper and backgrounds** if you want glass over the wallpaper. The default keeps wallpaper clear while cards and controls can still use glass.
 
-On unfamiliar websites, Appearance Studio uses visible layout and native styles to find solid page backgrounds, search boxes, cards, and panels. A custom wallpaper shows through detected page backgrounds. Use the element picker for surfaces that need a manual adjustment.
+On unfamiliar websites, Appearance Studio uses visible layout and native styles to find solid page backgrounds, search boxes, cards, panels, top bars, and sidebars. It can clear opaque inner wrappers across a bar or sidebar so the selected glass shows through. Automatic contrast on dark themes lightens low-contrast text on detected dark surfaces. Use the element picker for surfaces that need a manual adjustment.
 
 In a theme preview, **Select websites…** lets you check saved profiles or enter a domain. **Apply to all websites** uses a global profile and updates enabled graphical profiles after you grant access.
 
-For the dashboard, **Use custom panel transparency in Studio** under **Wallpaper and backgrounds** lets the Studio panels use your glass opacity.
+In the toolbar popup, **Pause on this site** pauses styling for the current hostname, including styling from an All websites profile. Use **Resume on this site** to restore it. The global toggle controls all sites separately.
 
-Under **Typography and density**, **Text readability** offers light and dark text outlines or a solid background that follows each line of text. Choose **Black text on white background** or **White text on black background** for extra contrast over your wallpaper.
+In **Appearance → Typography and density**, **Text readability** offers adjustable outlines, drop shadows, and light or dark highlighters. Highlighters support a custom color, opacity, rounded corners, glass sheen, and backdrop blur. Lower the opacity to see the wallpaper through the blur.
+
+Choose **Dashboard** in **Appearance** to style its panels. Turn off **Synchronize Dashboard panels** in **Glass and materials** to choose a surface and set its material and borders independently. **Keep Dashboard panels opaque** is available when you want solid panels. **Copy from…** and **Copy to…** open a picker and stage the appearance for review. **Save changes** is beside the live preview.
 
 Use **Preset switching** to follow the device color scheme, switch at multiple local times, or set a temporary override. Link the same saved preset from multiple destinations when you want its edits to appear in all of them. Scheduled website switches use browser alarms. Open extension pages use events and a timer for the next change. When the browser sleeps, the effective appearance is recalculated once the relevant page or tab resumes.
 

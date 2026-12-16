@@ -18,7 +18,7 @@
   let lastCss = null;
   let textureSelector = '';
   let pageLayout = null;
-  let textBackground = false;
+  let textEffects = null;
   let highlightedBody = null;
   let clearHighlight;
   let layoutTimer;
@@ -31,13 +31,14 @@
   const layoutObserver = new MutationObserver(records => {
     if (pageLayout) {
       for (const record of records) {
-        if (record.type === 'attributes') pageDiscovery.invalidate(record.target);
+        if (record.type === 'attributes' && !textHighlight.isBacking(record.target)) pageDiscovery.invalidate(record.target);
       }
     }
-    if ((textBackground && highlightedBody !== document.body) || (background && !background.isConnected)
-      || records.some(record => !background?.contains(record.target) && (record.type === 'attributes'
+    if ((textEffects && highlightedBody !== document.body) || (background && !background.isConnected)
+      || records.some(record => !background?.contains(record.target) && !textHighlight.isBacking(record.target)
+        && (record.type === 'attributes'
       || [...record.addedNodes, ...record.removedNodes].some(node => node.nodeType === Node.ELEMENT_NODE
-        && !node.matches('as-website-texture, [data-as-background]'))))) scheduleLayout();
+        && !textHighlight.isBacking(node) && !node.matches('as-website-texture, [data-as-background]'))))) scheduleLayout();
   });
 
   function send(action, fields) {
@@ -87,7 +88,7 @@
   function removeOrphanedAppearance() {
     // CSS and DOM nodes outlive the isolated script when the extension reloads.
     const sheets = document.adoptedStyleSheets;
-    globalThis.CSS?.highlights?.delete(textHighlight.name);
+    textHighlight.clearOrphans(document);
     if (sheets?.length) {
       const remaining = sheets.filter(sheet => !isStudioSheet(sheet));
       if (remaining.length !== sheets.length) document.adoptedStyleSheets = remaining;
@@ -170,7 +171,7 @@
 
     // A new containing block would reanchor the site's absolutely positioned content.
     if ([before, after].some(pseudo => !unused(pseudo) && pseudo.position === 'absolute')
-      || [...element.children].some(child => getComputedStyle(child).position === 'absolute')) return null;
+      || [...element.children].some(child => !textHighlight.isBacking(child) && getComputedStyle(child).position === 'absolute')) return null;
     return `${slot}-static`;
   }
 
@@ -227,27 +228,27 @@
     clearTextures();
     pageDiscovery.clear();
     pageLayout = null;
-    textBackground = false;
+    textEffects = null;
     refreshTextHighlight();
   }
 
-  function refreshTextHighlight() {
-    const body = textBackground ? document.body : null;
-    if (highlightedBody === body) return;
+  function refreshTextHighlight(repaint = false) {
+    const body = textEffects ? document.body : null;
+    if (highlightedBody === body && !repaint) return;
     clearHighlight?.();
     highlightedBody = body;
-    clearHighlight = body ? textHighlight.mount(body) : null;
+    clearHighlight = body ? textHighlight.mount(body, textHighlight.name, textEffects) : null;
   }
 
-  function refreshLayout() {
+  function refreshLayout(repaint = false) {
     if (background && !background.isConnected && document.body) document.body.prepend(background);
     if (pageLayout) pageDiscovery.refresh(pageLayout);
     refreshTextures();
-    refreshTextHighlight();
+    refreshTextHighlight(repaint);
   }
 
   function scheduleLayout() {
-    const textNeedsMount = textBackground && highlightedBody !== document.body;
+    const textNeedsMount = textEffects && highlightedBody !== document.body;
     if ((!pageLayout && !textureSelector && !textNeedsMount) || document.hidden || layoutTimer !== undefined) return;
     layoutTimer = setTimeout(() => {
       layoutTimer = undefined;
@@ -255,18 +256,19 @@
     }, 120);
   }
 
-  function applyLayout(layout, selector, highlightEnabled, sheetsChanged) {
+  function applyLayout(layout, selector, nextTextEffects, sheetsChanged) {
     const settingsChanged = JSON.stringify(layout) !== JSON.stringify(pageLayout);
-    if (!settingsChanged && selector === textureSelector && highlightEnabled === textBackground && !sheetsChanged) return;
+    const textChanged = JSON.stringify(nextTextEffects) !== JSON.stringify(textEffects);
+    if (!settingsChanged && selector === textureSelector && !textChanged && !sheetsChanged) return;
     stopLayoutObservation();
     clearTextures();
     if (settingsChanged) pageDiscovery.clear();
     pageLayout = layout;
     textureSelector = selector;
-    textBackground = highlightEnabled;
-    refreshLayout();
+    textEffects = nextTextEffects;
+    refreshLayout(textChanged || sheetsChanged);
     if (!layout && !selector) {
-      if (textBackground) layoutObserver.observe(document.documentElement, { childList: true });
+      if (textEffects) layoutObserver.observe(document.documentElement, { childList: true });
       return;
     }
     layoutObserver.observe(document.documentElement, {
@@ -514,8 +516,8 @@
     if (message.url !== location.href || !document.body) return { ok: false, stale: true };
     const sheetsChanged = chooseSheets(message.css, message.customCss);
     applyBackground(message.hasBackground, message.slideshow);
-    const highlightEnabled = message.textBackground === true && Boolean(globalThis.CSS?.highlights);
-    applyLayout(message.pageLayout ?? null, message.textureSelector ?? '', highlightEnabled, sheetsChanged);
+    const effects = message.textEffects;
+    applyLayout(message.pageLayout ?? null, message.textureSelector ?? '', effects?.backing || effects?.contrast ? effects : null, sheetsChanged);
     clearTimeout(previewExpiry);
     if (message.previewUntil) {
       previewExpiry = setTimeout(scheduleRefresh, Math.max(0, message.previewUntil - Date.now()) + 50);

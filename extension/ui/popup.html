@@ -11,7 +11,7 @@
 <body class="popup">
   <header class="popup-header" data-as-surface="nav">
     <div class="brand"><span class="brand-icon"><span class="icon" aria-hidden="true">auto_awesome</span></span><span>Appearance <strong>Studio</strong></span></div>
-    <label class="switch-label" title="Website styling"><input class="switch" type="checkbox" role="switch" id="global-toggle" aria-label="Website styling" checked></label>
+    <label class="switch-label" title="Styling for all websites"><input class="switch" type="checkbox" role="switch" id="global-toggle" aria-label="Styling for all websites" checked></label>
   </header>
   <main class="popup-content">
     <section class="card popup-site" data-as-surface="card">
@@ -21,9 +21,10 @@
       </div>
       <div id="site-actions">
         <button class="button primary wide" data-as-surface="button" id="enable-site" type="button" disabled><span class="icon" aria-hidden="true">palette</span>Enable styling for this site</button>
+        <button class="button wide" data-as-surface="button" id="pause-site" type="button" hidden>Pause on this site</button>
       </div>
     </section>
-    <button class="button wide popup-secondary" data-as-surface="button" id="open-studio" type="button"><span>Open studio</span><span class="icon" aria-hidden="true">arrow_outward</span></button>
+    <button class="button wide popup-secondary" data-as-surface="button" id="open-dashboard" type="button"><span>Open Dashboard</span><span class="icon" aria-hidden="true">arrow_outward</span></button>
     <a class="popup-privacy" id="popup-privacy" href="dashboard.html#privacy"><span class="icon" aria-hidden="true">lock</span> local settings &amp; permissions</a>
     <p id="popup-status" role="status" aria-live="polite"></p>
   </main>

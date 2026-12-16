@@ -5,7 +5,7 @@ import { grantedOrigins, revokeOrigin } from '../site/permissions.js';
 import { actions, button, element, emptyState, header, label, panel, sectionHeader } from './dom.js';
 
 export function renderPrivacy(root, ctx) {
-  root.append(header('Privacy & permissions', 'Studio settings, files, and styles live in this browser profile.'));
+  root.append(header('Privacy & permissions', 'Appearance settings, files, and styles live in this browser profile.'));
   const permissions = panel('stack');
   permissions.append(sectionHeader('Website permissions', 'The browser only grants website access after you approve a request.'));
   const grants = element('div', 'block-list');
@@ -35,7 +35,7 @@ export function renderPrivacy(root, ctx) {
   const boundary = panel('stack');
   boundary.append(
     element('h2', '', 'How website styling works'),
-    element('p', 'muted', 'Studio reads the current address to match profiles. It applies CSS and displays the local assets you choose. The element picker generates a selector from the element you click. Studio does not save page content, browser history, or credentials.'),
+    element('p', 'muted', 'Appearance Studio reads the current address to match profiles. It applies CSS and displays the local assets you choose. The element picker generates a selector from the element you click. Appearance Studio does not save page content, browser history, or credentials.'),
     element('p', 'muted', 'Browsers restrict extensions on internal pages, extension pages, and some stores and privileged sites. Some websites can block images or fonts with their own Content Security Policy. Page editors, browser extensions, and updates to site structure can change how overrides look.'),
     element('p', 'muted', 'Custom CSS runs only after validation. Imports, URL-based resources, and some advanced CSS syntax are blocked. Export files include the settings and any local assets they reference.'),
   );
@@ -80,7 +80,7 @@ export function renderBackup(root, ctx) {
     await pruneUnusedAssets();
     ctx.notify('Unused assets removed.');
   }));
-  const reset = button('Reset studio', () => ctx.confirm('Reset Appearance Studio?',
+  const reset = button('Reset Appearance Studio', () => ctx.confirm('Reset Appearance Studio?',
     'This deletes profiles, themes, layouts, custom CSS and local files, and revokes all website permissions.',
     ctx.reset, 'Reset all settings'), { id: 'reset-studio', style: 'danger', symbol: 'delete' });
   maintenance.append(sectionHeader('Storage'), element('p', 'muted', 'Remove assets no longer referenced by your saved settings, or reset the entire extension.'), actions(prune, reset));

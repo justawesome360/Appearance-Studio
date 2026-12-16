@@ -1,5 +1,5 @@
-import { appearanceCSS, normalizeAppearance, surfaceGlass, surfaceLabels, usesTextBackground } from "../core/appearance.js";
-import { backgroundMaterial, mountSlideshow } from "../core/background.js";
+import { appearanceCSS, dashboardSurfaceLabels, normalizeAppearance, surfaceGlass, surfaceLabels, usesTextBackground, usesTextBoxes } from "../core/appearance.js";
+import { mountSlideshow } from "../core/background.js";
 import { readAssetURL } from "../core/assets.js";
 import { action, cssForEditors, el } from "./editor-controls.js";
 
@@ -36,9 +36,10 @@ function makeWallpaper() {
   return background;
 }
 
-function surfaceSelectors(scope) {
+function surfaceSelectors(scope, dashboard) {
   return Object.fromEntries(
-    Object.keys(surfaceLabels).map(key => [key, `${scope} [data-as-surface="${key}"]`]),
+    Object.keys(dashboard ? { ...surfaceLabels, ...dashboardSurfaceLabels } : surfaceLabels)
+      .map(key => [key, `${scope} [data-as-surface="${key}"]`]),
   );
 }
 
@@ -81,14 +82,12 @@ export async function applyAppearance(value, { target = "dashboard", scope = ":r
     return destroy;
   }
   entry.layer.dataset.asUiLayer = id;
-  entry.layer.toggleAttribute("data-as-custom-wallpaper",
-    appearance.background.mode !== "original" || Boolean(backgroundMaterial(appearance)));
-  entry.layer.toggleAttribute("data-as-studio-transparency",
-    target === "dashboard" && appearance.background.studioTransparency);
   entry.style.dataset.asAppearance = id;
+  const dashboard = target === "dashboard";
   entry.style.textContent = appearanceCSS(appearance, {
     root: scope,
-    surfaces: surfaces ?? surfaceSelectors(scope),
+    surfaces: surfaces ?? surfaceSelectors(scope, dashboard),
+    dashboard,
     assetURL: assetId => assets.get(assetId),
     backgroundPosition: target === "popup" ? "absolute" : appearance.background.attachment,
     backgroundSelector: `${scope} [data-as-ui-layer="${id}"]`,
@@ -97,7 +96,8 @@ export async function applyAppearance(value, { target = "dashboard", scope = ":r
   if (entry.layer.parentNode !== parent) parent.prepend(entry.layer);
   entry.slideshow = configureSlideLayer(entry.layer, appearance, assets);
   entry.clearHighlight?.();
-  entry.clearHighlight = usesTextBackground(appearance.typography) ? textHighlight.mount(parent) : null;
+  entry.clearHighlight = usesTextBackground(appearance.typography)
+    ? textHighlight.mount(parent, textHighlight.name, { boxes: usesTextBoxes(appearance.typography) }) : null;
   return destroy;
 }
 
@@ -112,7 +112,7 @@ export function createAppearancePreview({ controls = true } = {}) {
   const layer = makeWallpaper();
 
   const nav = setSurface(el("div", "editor-sample-nav"), "nav");
-  nav.append(el("strong", "", "Studio"), el("span", "", "●  ●  ●"));
+  nav.append(el("strong", "", "Dashboard"));
   const row = el("div", "editor-sample-content");
   const rail = setSurface(el("div", "editor-sample-rail"), "sidebar");
   for (const label of ["Overview", "Themes", "Settings"]) rail.append(el("div", "", label));
@@ -142,15 +142,18 @@ export function createAppearancePreview({ controls = true } = {}) {
   return {
     root,
     actions,
-    async update(value) {
+    async update(value, { dashboard = false, surface = "panel" } = {}) {
       const current = ++revision;
       const appearance = normalizeAppearance(value);
       const assets = await prepareAssets(appearance);
       if (current !== revision || !root.isConnected) return;
       slideshow?.destroy();
+      setSurface(nav, dashboard ? "topbar" : "nav");
+      setSurface(panel, surface);
       style.textContent = appearanceCSS(appearance, {
         root: scope,
-        surfaces: surfaceSelectors(scope),
+        surfaces: surfaceSelectors(scope, dashboard),
+        dashboard,
         assetURL: id => assets.get(id),
         backgroundSelector: `${scope} > [data-as-background]`,
         backgroundPosition: "absolute",
@@ -159,7 +162,8 @@ export function createAppearancePreview({ controls = true } = {}) {
       if (!style.isConnected) root.append(style);
       slideshow = configureSlideLayer(layer, appearance, assets);
       clearHighlight?.();
-      clearHighlight = usesTextBackground(appearance.typography) ? textHighlight.mount(root, highlightName) : null;
+      clearHighlight = usesTextBackground(appearance.typography)
+        ? textHighlight.mount(root, highlightName, { boxes: usesTextBoxes(appearance.typography) }) : null;
       actions.hidden = !controls || appearance.background.mode !== "slideshow" || appearance.background.slides.length < 2;
     },
     destroy() {

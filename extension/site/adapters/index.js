@@ -7,8 +7,6 @@ const canvas = ':is(main, [role="main"], [data-surface="canvas"], [data-as-page-
 const panelOnly = `:not(${canvas}, :has(${canvas}))`;
 
 const genericSurfaces = Object.freeze({
-  nav: 'header > nav',
-  sidebar: 'body > aside, main > aside, [role="complementary"]',
   card: `${content} :is(article, [role="article"], .card, .tile, [data-surface="card"], [data-surface="tile"], [data-testid$="-card"], [data-testid$="-tile"])${panelOnly}`,
   panel: `${content} :is(.panel, [data-surface="panel"])${panelOnly}`,
   button: `${content} button`,
@@ -24,6 +22,7 @@ export const discoveredSurfaces = Object.freeze({
   panel: '[data-as-found-surface="panel"]',
   composer: '[data-as-found-surface="composer"]',
   nav: '[data-as-found-surface="nav"]',
+  sidebar: '[data-as-found-surface="sidebar"]',
 });
 
 export function adapterFor(url) {

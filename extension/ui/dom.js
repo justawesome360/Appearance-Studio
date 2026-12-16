@@ -38,13 +38,14 @@ export function link(label, href, { style = '', symbol } = {}) {
 }
 
 export function panel(className = '') {
-  const node = element('section', `card studio-panel ${className}`.trim());
+  const node = element('section', `card dashboard-panel ${className}`.trim());
   node.dataset.asSurface = 'card';
   return node;
 }
 
 export function header(title, description, ...actions) {
-  const node = element('header', 'page-head studio-panel');
+  const node = element('header', 'page-head dashboard-panel');
+  node.dataset.asSurface = 'heading';
   const copy = element('div');
   copy.append(element('h1', '', title));
   if (description) copy.append(element('p', '', description));

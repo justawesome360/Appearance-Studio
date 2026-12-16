@@ -27,6 +27,14 @@ export function websiteURL(value) {
   }
 }
 
+export function websiteHostname(url) {
+  return url.hostname.replace(/\.$/, '');
+}
+
+export function isWebsitePaused(state, url) {
+  return state.pausedSites?.includes(websiteHostname(url)) === true;
+}
+
 function normalizedHost(value) {
   if (!value || /[/@?#\\%:\[\]\s]/.test(value)) return '';
   const host = websiteURL(`https://${value}`)?.hostname.replace(/\.$/, '') ?? '';
@@ -47,7 +55,7 @@ export function matchPattern(rule, value) {
   if (!url || !rule) return false;
   if (rule.kind === 'global') return true;
   if (!rule.pattern) return false;
-  const hostname = url.hostname.replace(/\.$/, '');
+  const hostname = websiteHostname(url);
   if (rule.kind === 'domain') return hostname === rule.pattern;
   if (rule.kind === 'subdomains') return hostname === rule.pattern || hostname.endsWith(`.${rule.pattern}`);
   if (rule.kind === 'url') {

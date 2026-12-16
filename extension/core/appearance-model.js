@@ -15,6 +15,15 @@ export const surfaceLabels = Object.freeze({
   code: "Code block", toast: "Notification", tooltip: "Tooltip",
 });
 
+export const dashboardSurfaceLabels = Object.freeze({
+  topbar: "Top bar", heading: "Page headings", preview: "Live preview and save panel",
+  banner: "Overview banner", featured: "Featured themes panel", sites: "Website list panel",
+});
+
+export const dashboardSurfaceParents = Object.freeze({
+  topbar: "nav", heading: "panel", preview: "panel", banner: "card", featured: "panel", sites: "panel",
+});
+
 export const glassFinishes = Object.freeze({
   off: "None", glossy: "Glossy", aero: "Aero", water: "Water", fluted: "Fluted Glass",
   rain: "Rain Glass", crystal: "Crystal", prism: "Prism Glass", space: "Space", aurora: "Aurora",
@@ -31,12 +40,22 @@ export const textReadabilityOptions = Object.freeze({
   off: "None",
   "outline-light": "White text with black outline",
   "outline-dark": "Black text with white outline",
-  "background-light": "Black text on white background",
-  "background-dark": "White text on black background",
+  "background-light": "Light highlighter",
+  "background-dark": "Dark highlighter",
 });
 
 export function usesTextBackground(typography) {
   return typography.textReadability === "background-light" || typography.textReadability === "background-dark";
+}
+
+export function usesTextBoxes(typography) {
+  const { radius, blur, glass } = typography.textHighlight;
+  return usesTextBackground(typography) && (radius > 0 || blur > 0 || glass > 0
+    || (typography.textShadow.enabled && typography.textShadow.target === "highlighter"));
+}
+
+export function defaultHighlightColor(typography) {
+  return typography.textReadability === "background-dark" ? "#000000" : "#ffffff";
 }
 
 export const wallpaperSlugs = Object.freeze([
@@ -97,7 +116,7 @@ function backgroundSettings(value) {
     blur: number(background.blur, 0, 36, 0),
     opacity: number(background.opacity, 0, 100, 100),
     glassOverlay: boolean(background.glassOverlay, false),
-    studioTransparency: boolean(background.studioTransparency, false),
+    opaqueDashboardPanels: boolean(background.opaqueDashboardPanels, false),
     overlay: hexColor(background.overlay, "#141124"),
     overlayOpacity: number(background.overlayOpacity, 0, 100, 0),
     color2: hexColor(background.color2, "#bbd7fb"),
@@ -124,13 +143,17 @@ function glassSettings(value, fallback = {}) {
 
 function surfaceOverrides(value) {
   const surfaces = record(value);
-  return Object.fromEntries(Object.keys(surfaceLabels)
+  return Object.fromEntries(Object.keys({ ...surfaceLabels, ...dashboardSurfaceLabels })
     .filter(key => Object.hasOwn(surfaces, key))
     .map(key => {
       const input = record(surfaces[key]);
       const settings = glassSettings(input);
       const fields = Object.keys(settings).filter(field => Object.hasOwn(input, field));
-      return [key, Object.fromEntries(fields.map(field => [field, settings[field]]))];
+      const result = Object.fromEntries(fields.map(field => [field, settings[field]]));
+      const border = record(input.border);
+      const borders = Object.entries(borderSettings(border)).filter(([field]) => Object.hasOwn(border, field));
+      if (borders.length) result.border = Object.fromEntries(borders);
+      return [key, result];
     }));
 }
 
@@ -156,6 +179,8 @@ function borderSettings(value) {
 
 function typographySettings(value) {
   const typography = record(value);
+  const highlight = record(typography.textHighlight);
+  const shadow = record(typography.textShadow);
   const previousOutline = choice(typography.textOutline, ["light", "dark"], null);
   return {
     family: choice(typography.family, Object.keys(fontFamilies), "system"),
@@ -170,6 +195,23 @@ function typographySettings(value) {
     gap: number(typography.gap, 0, 48, 16),
     textReadability: choice(typography.textReadability, Object.keys(textReadabilityOptions),
       previousOutline ? `outline-${previousOutline}` : "off"),
+    textOutlineWidth: number(typography.textOutlineWidth, 0, 8, 2),
+    textHighlight: {
+      color: hexColor(highlight.color, null),
+      opacity: number(highlight.opacity, 0, 100, 100),
+      radius: number(highlight.radius, 0, 24, 0),
+      blur: number(highlight.blur, 0, 28, 0),
+      glass: number(highlight.glass, 0, 100, 0),
+    },
+    textShadow: {
+      enabled: boolean(shadow.enabled, false),
+      target: choice(shadow.target, ["text", "highlighter"], "text"),
+      color: hexColor(shadow.color, "#000000"),
+      opacity: number(shadow.opacity, 0, 100, 65),
+      x: number(shadow.x, -16, 16, 0),
+      y: number(shadow.y, -16, 16, 2),
+      blur: number(shadow.blur, 0, 24, 4),
+    },
   };
 }
 
@@ -193,7 +235,14 @@ export function normalizeAppearance(value) {
 export const defaultAppearance = normalizeAppearance({});
 
 export function surfaceGlass(appearance, name) {
-  return appearance.syncSurfaces ? appearance.glass : glassSettings(appearance.surfaces[name], appearance.glass);
+  if (appearance.syncSurfaces) return appearance.glass;
+  const inherited = glassSettings(appearance.surfaces[dashboardSurfaceParents[name]], appearance.glass);
+  return glassSettings(appearance.surfaces[name], inherited);
+}
+
+export function surfaceBorder(appearance, name) {
+  if (appearance.syncSurfaces) return appearance.border;
+  return { ...appearance.border, ...appearance.surfaces[dashboardSurfaceParents[name]]?.border, ...appearance.surfaces[name]?.border };
 }
 
 // Pick the closer accessible ink while keeping a requested tone if it already meets AA.

@@ -42,6 +42,9 @@ test('specificity, exclusions, disable state and same-scope order compose determ
     'global', 'sub', 'firstDomain', 'laterDomain', 'prefix', 'exact',
   ]);
   assert.deepEqual(matchProfiles(profiles, 'https://example.org/').map(profile => profile.id), ['global', 'excluded']);
+  const state = { enabled: true, pausedSites: ['chatgpt.com'], profiles };
+  assert.equal(selectionFor(state, new URL('https://chatgpt.com./c/123'), false).active.length, 0);
+  assert.ok(selectionFor(state, new URL('https://example.org/'), false).active.some(profile => profile.id === 'global'));
 });
 
 test('permission origins are scoped to the chosen domain or URL scheme', () => {

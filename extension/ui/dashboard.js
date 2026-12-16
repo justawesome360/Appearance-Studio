@@ -86,6 +86,7 @@ function confirm(title, description, operation, actionLabel = 'Confirm') {
 
 function overview(target, ctx) {
   const hero = element('section', 'hero');
+  hero.dataset.asSurface = 'banner';
   const content = element('div', 'hero-content');
   content.append(
     element('h1', '', 'Make the web your own.'),
@@ -111,7 +112,7 @@ function overview(target, ctx) {
   for (const key of currentLayout.order) {
     if (currentLayout.hidden.includes(key)) continue;
     const section = element('section');
-    section.dataset.asSurface = 'panel';
+    section.dataset.asSurface = key;
     layoutPanel(section, currentLayout.panels[key]);
     if (key === 'featured') {
       section.append(sectionHeader('Featured themes', 'Explore wallpapers, palettes, and materials.', link('View all themes', '#themes', { style: 'ghost', symbol: 'arrow_forward' })),

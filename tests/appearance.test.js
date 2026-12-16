@@ -19,9 +19,11 @@ test('keeps saved outlines and renders solid readability modes separately', () =
   assert.match(appearanceCSS(oldTheme), /-webkit-text-stroke:2px #fff/);
   const updated = { typography: { textOutline: 'dark', textReadability: 'background-light' } };
   const css = appearanceCSS(updated);
-  assert.match(css, /::highlight\(appearance-studio-text\)\{background-color:#fff;color:#000;/);
+  assert.match(css, /::highlight\(appearance-studio-text\)\{background-color:#ffffff;color:#000000;/);
   assert.doesNotMatch(css, /-webkit-text-stroke:2px/);
   assert.equal(normalizeAppearance({ typography: { textOutline: 'dark', textReadability: 'off' } }).typography.textReadability, 'off');
+  const outline = appearanceCSS({ typography: { textReadability: 'outline-light', textOutlineWidth: 3.5 } });
+  assert.match(outline, /-webkit-text-stroke:3\.5px #000/);
 });
 
 test('all bundled themes normalize and reference the packaged wallpapers', async () => {

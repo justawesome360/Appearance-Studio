@@ -34,6 +34,8 @@ export async function checkEditors(dashboard, origin, { read, save }) {
 
   const before = await read();
   await editAccent('#3465a4');
+  assert.equal(await evaluate(`Boolean([...document.querySelectorAll('.appearance-preview-column button')]
+    .find(node => node.textContent.trim() === 'Save changes'))`), true);
   await button('Undo');
   assert.equal(await evaluate(`${accentInput}.value`), before.ui.dashboard.colors.accent);
   await button('Redo');
@@ -52,6 +54,21 @@ export async function checkEditors(dashboard, origin, { read, save }) {
   await button('Save changes');
   await waitFor('saved custom preset accent', async () => (await read()).themes.find(theme => theme.id === preset.id)?.appearance.colors.accent === '#884466');
   assert.equal((await read()).ui.dashboard.colors.accent, '#3465a4');
+
+  async function copy(target) {
+    await waitFor('copy appearance dialog', () => evaluate('document.querySelector("#modal").open'));
+    await evaluate(`[...document.querySelectorAll('#modal .appearance-copy-list button')]
+      .find(node => node.textContent === ${JSON.stringify(target)}).click()`);
+  }
+  await button('Copy to…');
+  await copy('Dashboard');
+  assert.equal(await evaluate(`${accentInput}.value`), '#884466');
+  assert.equal((await read()).ui.dashboard.colors.accent, '#3465a4');
+  await button('Discard changes');
+  await button('Copy from…');
+  await copy('Editor fixture (preset)');
+  assert.equal(await evaluate(`${accentInput}.value`), '#884466');
+  await button('Discard changes');
 
   await dashboard.navigate(origin + '/ui/dashboard.html#css');
   await waitFor('custom CSS editor', () => evaluate("Boolean(document.querySelector('.editor-code-text'))"));

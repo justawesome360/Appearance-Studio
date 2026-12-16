@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>Appearance Studio</title>
+  <title>Dashboard · Appearance Studio</title>
   <link rel="stylesheet" href="ui.css">
   <script type="module" src="dashboard.js"></script>
 </head>
@@ -15,7 +15,7 @@
       <span class="brand-icon"><span class="icon" aria-hidden="true">auto_awesome</span></span>
       <span>Appearance <strong>Studio</strong></span>
     </a>
-    <nav id="main-nav" aria-label="Studio" data-as-surface="nav">
+    <nav id="main-nav" aria-label="Dashboard" data-as-surface="nav">
       <a class="nav-link" href="#overview" aria-current="page"><span class="icon" aria-hidden="true">space_dashboard</span>Overview</a>
       <a class="nav-link" href="#profiles"><span class="icon" aria-hidden="true">language</span>Website profiles</a>
       <a class="nav-link" href="#themes"><span class="icon" aria-hidden="true">grid_view</span>Theme gallery</a>
@@ -32,15 +32,15 @@
     </a>
   </aside>
   <div class="app">
-    <header class="topbar" data-as-surface="nav">
-      <div class="breadcrumb"><span>Studio</span><span aria-hidden="true" class="icon">chevron_right</span><strong id="breadcrumb">Overview</strong></div>
+    <header class="topbar" data-as-surface="topbar">
+      <div class="breadcrumb"><span>Dashboard</span><span aria-hidden="true" class="icon">chevron_right</span><strong id="breadcrumb">Overview</strong></div>
       <label class="switch-label" title="Enable or pause all website appearance profiles">
         <span class="status-dot"></span><span>Website styling</span>
         <input class="switch" type="checkbox" role="switch" id="global-toggle" checked>
       </label>
     </header>
     <main id="workspace" class="workspace" tabindex="-1" aria-busy="true">
-      <div class="loading" role="status">Loading the studio…</div>
+      <div class="loading" role="status">Loading the Dashboard…</div>
     </main>
   </div>
   <dialog id="modal" data-as-surface="dialog"><div id="modal-content"></div></dialog>

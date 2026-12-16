@@ -15,7 +15,7 @@ const presetPrefix = "preset:";
 
 function targetOptions(state) {
   return {
-    [dashboardTarget]: "Extension dashboard",
+    [dashboardTarget]: "Dashboard",
     [popupTarget]: "Toolbar popup",
     ...Object.fromEntries(state.profiles.map(profile => [profilePrefix + profile.id, profile.name])),
     ...Object.fromEntries(state.themes.map(preset => [presetPrefix + preset.id, `${preset.name} (preset)`])),
@@ -63,11 +63,13 @@ export function mountAppearance(root, ctx) {
   status.setAttribute("role", "status");
   const report = (text, error) => reportStatus(status, text, error);
   const preview = createAppearancePreview();
-  const previewCard = editorPanel("section", "card editor-card editor-preview-card");
+  const previewCard = editorPanel("section", "card editor-card appearance-preview-card", "preview");
   previewCard.append(el("h2", "subheading", "Live preview"), preview.root, preview.actions, side);
+  const previewColumn = el("aside", "appearance-preview-column");
+  const savePanel = editorPanel("div", "editor-card appearance-save-panel", "preview");
+  previewColumn.append(previewCard, savePanel);
   const columns = el("div", "editor-columns");
-  columns.append(controls, previewCard);
-  const top = editorPanel("section", "card editor-card editor-stack");
+  columns.append(controls, previewColumn);
   const actions = row();
   const canEditTarget = () => Boolean(profileForTarget()) || !target.startsWith(profilePrefix);
   const profileForTarget = () => state.profiles.find(profile => profilePrefix + profile.id === target);
@@ -110,7 +112,10 @@ export function mountAppearance(root, ctx) {
     clearTimeout(timer);
     timer = setTimeout(() => {
       if (disposed) return;
-      void preview.update(visualAppearance()).catch(error => report(error.message, true));
+      const appearance = visualAppearance();
+      const dashboard = target === dashboardTarget;
+      const surface = dashboard && !appearance.syncSurfaces && activeSurface !== "default" ? activeSurface : "panel";
+      void preview.update(appearance, { dashboard, surface }).catch(error => report(error.message, true));
       const profile = profileForTarget();
       if (!profile || previewTab === null) return;
       const tab = previewTab;
@@ -171,7 +176,7 @@ export function mountAppearance(root, ctx) {
         stageAppearance({ ...appearance, surfaces }, group ? surface + "." + group : "", refresh);
       },
       resetGroup: current.resetGroup,
-      render, report, activeSurface, isOpen, setOpen, isElement: Boolean(editingElement), studio: target === dashboardTarget,
+      render, report, activeSurface, isOpen, setOpen, isElement: Boolean(editingElement), dashboard: target === dashboardTarget,
       currentAppearance: visualAppearance,
       selectSurface(surface) { activeSurface = surface; render(); },
     };
@@ -246,8 +251,8 @@ export function mountAppearance(root, ctx) {
   const save = action("Save changes", commit, "primary");
   const badge = el("span", "editor-badge");
   actions.append(save, discard, undo, redo, reset, badge);
-  top.append(actions, status);
-  page.append(top, columns);
+  savePanel.append(actions, status);
+  page.append(columns);
   root.replaceChildren(page);
 
   function renderActions() {
@@ -329,25 +334,41 @@ export function mountAppearance(root, ctx) {
     }
   }
 
+  function openCopyDialog(to) {
+    const list = el("div", "appearance-copy-list");
+    const destinations = Object.entries(targetOptions(state)).filter(([key]) => key !== target || Boolean(editingElement));
+    for (const [key, label] of destinations) {
+      list.append(action(label, () => {
+        ctx.closeModal();
+        if (to) {
+          const appearance = visualAppearance();
+          useTarget(key);
+          stageDraft({ ...current.value, appearance, ...(key === popupTarget ? { syncPopup: false } : {}) }, "", true);
+        } else {
+          const source = histories.get(key)?.value ?? targetRecord(state, key);
+          const appearance = key === popupTarget && source.syncPopup
+            ? histories.get(dashboardTarget)?.value.appearance ?? targetRecord(state, dashboardTarget).appearance
+            : source.appearance;
+          if (target === popupTarget && current.value.syncPopup) {
+            stageDraft({ ...current.value, syncPopup: false, appearance }, "", true);
+          } else stageAppearance(appearance, "", true);
+        }
+        report("Appearance copied to the draft. Save changes to apply it.");
+      }));
+    }
+    ctx.openModal(to ? "Copy appearance to" : "Copy appearance from", [list]);
+  }
+
   function render() {
     if (disposed) return;
     const profile = profileForTarget();
     const draft = current.value;
     const options = targetOptions(state);
-    const sources = { "": "Choose a source", ...options };
-    delete sources[target];
-    const copyFrom = choice(sources, "", () => {});
-    const copy = action("Copy appearance", () => {
-      if (!copyFrom.value) return;
-      const source = histories.get(copyFrom.value)?.value ?? targetRecord(state, copyFrom.value);
-      stageAppearance(source.appearance, "", true);
-      report("Appearance copied to this draft.");
-    });
     const header = editorPanel("section", "card editor-card editor-stack");
-    header.append(grid(
+    header.append(
       field("Editing appearance for", choice(options, target, useTarget)),
-      field("Copy settings from", copyFrom),
-    ), row(copy));
+      row(action("Copy from…", () => openCopyDialog(false)), action("Copy to…", () => openCopyDialog(true))),
+    );
     if (target === popupTarget) header.append(
       toggle("Keep the popup in sync with the dashboard", draft.syncPopup, syncPopup => stageDraft({ ...current.value, syncPopup }, "", true)),
     );

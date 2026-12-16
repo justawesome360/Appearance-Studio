@@ -562,7 +562,7 @@ for (const kind of matrix === 'all' ? ['chromium', 'firefox'] : [matrix]) {
       assert.match(await dashboard.evaluate('document.querySelector("[data-theme-id]").textContent'), /Frutiger Aero/i);
     });
 
-    await suite.test('loads the popup with appearance independent from the dashboard', async () => {
+    await suite.test('loads the popup with appearance independent from the Dashboard', async () => {
       const { ui } = await readState(dashboard, browser.origin);
       await saveState(dashboard, browser.origin, { ui: {
         syncPopup: false,
@@ -579,6 +579,33 @@ for (const kind of matrix === 'all' ? ['chromium', 'firefox'] : [matrix]) {
       await popup.close();
     });
 
+    await suite.test('pauses one hostname even when a global profile is enabled', async () => {
+      const { profiles, enabled } = await readState(dashboard, browser.origin);
+      const global = { ...siteProfile, id: 'pause-global', kind: 'global', pattern: '' };
+      let popup;
+      try {
+        await saveState(dashboard, browser.origin, { profiles: [global], enabled: true });
+        await expectColor(website, colors.domain);
+        if (browser.actionPopup) {
+          popup = await browser.actionPopup(dashboard, website);
+          await waitFor('toolbar identifies localhost', () => popup.evaluate('document.querySelector("#site-title").textContent === "localhost"'));
+          await popup.evaluate('document.querySelector("#pause-site").click()');
+          await waitFor('site-specific resume action', () => popup.evaluate('document.querySelector("#enable-site").textContent.includes("Resume on this site")'));
+        } else await saveState(dashboard, browser.origin, { pausedSites: ['localhost'] });
+        await expectColor(website, colors.original);
+        const paused = await readState(dashboard, browser.origin);
+        assert.equal(paused.enabled, true);
+        assert.equal(paused.profiles[0].enabled, true);
+        assert.deepEqual(paused.pausedSites, ['localhost']);
+        if (popup) await popup.evaluate('document.querySelector("#enable-site").click()');
+        else await saveState(dashboard, browser.origin, { pausedSites: [] });
+        await expectColor(website, colors.domain);
+      } finally {
+        await popup?.close();
+        await saveState(dashboard, browser.origin, { profiles, enabled, pausedSites: [] });
+      }
+    });
+
     await suite.test('edits and previews appearance and validated CSS in the dashboard', async () => {
       await checkEditors(dashboard, browser.origin, {
         read: () => readState(dashboard, browser.origin),
@@ -586,7 +613,7 @@ for (const kind of matrix === 'all' ? ['chromium', 'firefox'] : [matrix]) {
       });
     });
 
-    await suite.test('backs Studio headings and settings with opaque, themed panels over wallpaper', async () => {
+    await suite.test('applies individual Dashboard panel glass and an optional opaque fill', async () => {
       const { ui } = await readState(dashboard, browser.origin);
       await dashboard.activate();
       try {
@@ -594,45 +621,44 @@ for (const kind of matrix === 'all' ? ['chromium', 'firefox'] : [matrix]) {
           ...ui.dashboard,
           background: { mode: 'image', wallpaper: 'frutiger-aero' },
           colors: { ...ui.dashboard.colors, panel: '#17384a', text: '#e8f7ff' },
-          glass: { finish: 'aero', surfaceOpacity: 15 },
+          glass: { finish: 'aero', surfaceOpacity: 75 },
+          syncSurfaces: false,
+          surfaces: {
+            panel: { surfaceOpacity: 15, backdrop: 12, border: { radius: 7 } },
+            preview: { surfaceOpacity: 30, backdrop: 5 },
+          },
         } } });
         await dashboard.navigate(browser.origin + '/ui/dashboard.html#appearance');
         await waitFor('wallpaper and settings panels', () => dashboard.evaluate(
-          'Boolean(document.querySelector("body > [data-as-custom-wallpaper]") && document.querySelector(".editor-group"))',
+          'Boolean(document.querySelector("body > [data-as-ui-layer]") && document.querySelector(".editor-group"))',
         ));
-        assert.equal(await computedStyle(dashboard, '.editor-group', 'background-color'), 'rgb(23, 56, 74)');
+        assert.match(await computedStyle(dashboard, '.editor-group', 'backdrop-filter'), /blur\(12px\)/);
+        assert.equal(await computedStyle(dashboard, '.editor-group', 'border-radius'), '7px');
+        assert.match(await computedStyle(dashboard, '.appearance-preview-card', 'backdrop-filter'), /blur\(5px\)/);
+        assert.notEqual(await computedStyle(dashboard, '.editor-group', 'background-color'), 'rgb(23, 56, 74)');
         assert.equal(await computedStyle(dashboard, '.editor-group > summary', 'color'), 'rgb(232, 247, 255)');
-        assert.equal(await computedStyle(dashboard, '.editor-group', 'opacity', '::before'), '0.22');
-        assert.equal(await computedStyle(dashboard, 'body > [data-as-custom-wallpaper]', 'content', '::after'), 'none');
-        const wallpaperGroup = await dashboard.evaluate(`[...document.querySelectorAll('.editor-columns > .editor-stack > .editor-group')].findIndex(
-          node => node.querySelector('summary').textContent === 'Wallpaper and backgrounds'
-        )`);
-        await dashboard.click(`.editor-columns > .editor-stack > .editor-group:nth-of-type(${wallpaperGroup + 1}) > summary`);
-        assert.equal(await dashboard.evaluate(`[...document.querySelectorAll('label.editor-check')].find(
-          label => label.textContent === 'Apply glass to the background'
-        ).querySelector('input').checked`), false);
+        assert.equal(await computedStyle(dashboard, 'body > [data-as-ui-layer]', 'content', '::after'), 'none');
+        assert.equal(await dashboard.evaluate('document.querySelector(".breadcrumb > span").textContent'), 'Dashboard');
         const { ui: styled } = await readState(dashboard, browser.origin);
         await saveState(dashboard, browser.origin, { ui: { dashboard: {
-          ...styled.dashboard, background: { ...styled.dashboard.background, studioTransparency: true },
+          ...styled.dashboard, background: { ...styled.dashboard.background, opaqueDashboardPanels: true },
         } } });
-        await waitFor('Studio to honor panel transparency', () => dashboard.evaluate(
-          'Boolean(document.querySelector("[data-as-studio-transparency]"))',
-        ));
-        assert.notEqual(await computedStyle(dashboard, '.editor-group', 'background-color'), 'rgb(23, 56, 74)');
-        assert.notEqual(await computedStyle(dashboard, '.editor-group', 'opacity', '::before'), '0.22');
+        await waitFor('Dashboard to honor opaque panels', async () =>
+          (await computedStyle(dashboard, '.editor-group', 'background-color')) === 'rgb(23, 56, 74)');
+        assert.equal(await computedStyle(dashboard, '.editor-group', 'backdrop-filter'), 'none');
       } finally {
         await saveState(dashboard, browser.origin, { ui });
       }
     });
 
-    await suite.test('previews and saves a solid background behind wrapped website text', async () => {
+    await suite.test('previews solid and glass highlighters behind text while preserving thumbnails', async () => {
       const profile = { ...siteProfile, appearanceEnabled: true, appearance: { typography: { textOutline: 'dark' } } };
       const activeHighlight = 'appearance-studio-text';
       const paragraph = '#readable-fixture';
       const lengths = `(() => {
         const text = document.querySelector('${paragraph}');
         const range = document.createRange();
-        range.selectNodeContents(text);
+        range.selectNodeContents(text.firstChild);
         return [...range.getClientRects()].map(rect => [rect.width, rect.height]);
       })()`;
       const paint = (page, selector, name) => page.evaluate(`(() => {
@@ -665,6 +691,12 @@ for (const kind of matrix === 'all' ? ['chromium', 'firefox'] : [matrix]) {
           text.textContent = 'Readable text should follow every wrapped line and remain selectable on a busy wallpaper.';
           document.body.prepend(text);
           window.readableFixtureNode = text.firstChild;
+          const image = document.createElement('img');
+          image.id = 'readable-image';
+          image.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+          image.style.cssText = 'width:88px;height:58px;display:block;background-color:#c12d75';
+          document.body.prepend(image);
+          window.readableFixtureImage = image;
         })()`);
         const before = await website.evaluate(lengths);
         assert.ok(before.length > 1);
@@ -673,7 +705,7 @@ for (const kind of matrix === 'all' ? ['chromium', 'firefox'] : [matrix]) {
           [...document.querySelectorAll('.editor-field')].some(label => label.firstElementChild.textContent === 'Text readability')
         `));
         assert.equal(await selectReadability('background-light'), 'outline-dark');
-        await waitFor('solid background in the Studio preview', async () => (
+        await waitFor('solid background in the live preview', async () => (
           await paint(dashboard, '.editor-sample-panel p', "document.querySelector('.editor-sample').id + '-text'")
         ) === 'rgb(255, 255, 255)');
         await dashboard.evaluate(`[...document.querySelectorAll('.editor-page button')]
@@ -682,6 +714,8 @@ for (const kind of matrix === 'all' ? ['chromium', 'firefox'] : [matrix]) {
           (await paint(website, paragraph, JSON.stringify(activeHighlight))) === 'rgb(255, 255, 255)');
         assert.deepEqual(await website.evaluate(lengths), before);
         assert.equal(await website.evaluate(`window.readableFixtureNode === document.querySelector('${paragraph}').firstChild`), true);
+        assert.ok(await website.evaluate(`!CSS.highlights || [...CSS.highlights.get('${activeHighlight}')].every(range =>
+          !range.intersectsNode(window.readableFixtureImage) && range.startContainer.nodeType === Node.TEXT_NODE)`));
         await website.evaluate(`(() => {
           const range = document.createRange();
           range.setStart(window.readableFixtureNode, 0);
@@ -695,14 +729,29 @@ for (const kind of matrix === 'all' ? ['chromium', 'firefox'] : [matrix]) {
           document.body.append(late);
         })()`);
         assert.equal(await website.evaluate('getSelection().toString()'), 'Readable text');
-        assert.equal(await paint(website, '#readable-late', JSON.stringify(activeHighlight)), 'rgb(255, 255, 255)');
-        assert.ok(await website.evaluate(`!CSS.highlights || [...CSS.highlights.get('${activeHighlight}')][0]
-          .intersectsNode(document.querySelector('#readable-late').firstChild)`));
+        await waitFor('late-added text joins the highlight', () => website.evaluate(`!CSS.highlights
+          || [...CSS.highlights.get('${activeHighlight}')].some(range => range.intersectsNode(document.querySelector('#readable-late').firstChild))`));
         await saveState(dashboard, browser.origin, { profiles: [{ ...profile, appearance: {
           typography: { textReadability: 'background-dark' },
         } }] });
         await waitFor('dark text background', async () =>
           (await paint(website, paragraph, JSON.stringify(activeHighlight))) === 'rgb(0, 0, 0)');
+        await saveState(dashboard, browser.origin, { profiles: [{ ...profile, appearance: {
+          typography: {
+            textReadability: 'background-light', textHighlight: { color: '#9adcff', opacity: 52, radius: 6, blur: 9, glass: 65 },
+            textShadow: { enabled: true, color: '#233146', x: 2, y: 3, blur: 4, opacity: 70 },
+          },
+        } }] });
+        const line = `${paragraph} > as-text-backing > as-text-line`;
+        await waitFor('glass highlight boxes', () => website.evaluate(`document.querySelectorAll('${line}').length > 1`));
+        assert.equal(await computedStyle(website, line, 'border-radius'), '6px');
+        assert.match(await computedStyle(website, line, 'backdrop-filter'), /blur\(9px\)/);
+        assert.match(await computedStyle(website, line, 'background-image'), /linear-gradient/);
+        assert.equal(await computedStyle(website, line, 'background-color'), 'rgba(154, 220, 255, 0.52)');
+        assert.equal(await computedStyle(website, line, 'pointer-events'), 'none');
+        assert.match(await computedStyle(website, paragraph, 'text-shadow'), /2px 3px 4px/);
+        assert.deepEqual(await website.evaluate(lengths), before);
+        assert.equal(await website.evaluate('document.querySelector("#readable-image") === window.readableFixtureImage'), true);
       } finally {
         await saveState(dashboard, browser.origin, { profiles: [siteProfile] });
         await waitFor('text background clears with the profile', async () =>
@@ -710,12 +759,64 @@ for (const kind of matrix === 'all' ? ['chromium', 'firefox'] : [matrix]) {
         await website.evaluate(`(() => {
           document.querySelector('${paragraph}')?.remove();
           document.querySelector('#readable-late')?.remove();
+          document.querySelector('#readable-image')?.remove();
           delete window.readableFixtureNode;
+          delete window.readableFixtureImage;
         })()`);
       }
     });
 
+    await suite.test('reveals wallpaper through header and sidebar wrappers and corrects dark text contrast', async () => {
+      const chrome = await browser.open(fixture.root + '/site-chrome');
+      try {
+        await chrome.evaluate(`(() => {
+          document.body.innerHTML = \`<style>
+            body { margin: 0; }
+            #top-rail { height: 58px; }
+            #top-fill { height: 100%; display: flex; gap: 16px; align-items: center; background: linear-gradient(#fff,#eee); }
+            #side-rail { width: 182px; height: 400px; float: left; }
+            #side-fill { height: 100%; display: grid; align-content: start; background: #fff; }
+            #contrast-main { margin-inline-start: 182px; min-height: 650px; padding: 18px; }
+            #native-dark { background: #101520; padding: 12px; }
+            #native-light { background: #fff; padding: 12px; }
+            #dark-copy, #light-copy { color: #0a0b0e; -webkit-text-fill-color: #0a0b0e; }
+          </style>
+          <div id="top-rail"><div id="top-fill"><a href="#a">Home</a><a href="#b">Browse</a><a href="#c">About</a></div></div>
+          <div id="side-rail"><div id="side-fill"><a href="#d">Inbox</a><a href="#e">Archive</a><a href="#f">Favorites</a></div></div>
+          <main id="contrast-main">
+            <div id="native-dark"><span id="dark-copy">Hard-coded dark text</span></div>
+            <div id="native-light"><span id="light-copy">Dark text on light paint</span></div>
+          </main>\`;
+        })()`);
+        const appearance = {
+          scheme: 'dark', colors: { background: '#151c29', text: '#ebf4ff' },
+          background: { mode: 'image', wallpaper: 'frutiger-aero' },
+          syncSurfaces: false, glass: { finish: 'off' },
+          surfaces: {
+            nav: { surfaceOpacity: 25, backdrop: 7, color: '#162c4a' },
+            sidebar: { surfaceOpacity: 35, backdrop: 11, color: '#162c4a' },
+          },
+        };
+        await saveState(dashboard, browser.origin, { profiles: [{ ...siteProfile, appearanceEnabled: true, appearance }] });
+        await waitFor('header and sidebar glass', async () =>
+          (await computedStyle(chrome, '#top-rail', 'backdrop-filter')).includes('blur(7px)')
+          && (await computedStyle(chrome, '#side-rail', 'backdrop-filter')).includes('blur(11px)'));
+        assert.equal(await computedStyle(chrome, '#top-fill', 'background-image'), 'none');
+        assert.equal(await computedStyle(chrome, '#side-fill', 'background-color'), 'rgba(0, 0, 0, 0)');
+        assert.equal(await computedStyle(chrome, '#dark-copy', '-webkit-text-fill-color'), 'rgb(235, 244, 255)');
+        assert.equal(await computedStyle(chrome, '#light-copy', '-webkit-text-fill-color'), 'rgb(10, 11, 14)');
+        await saveState(dashboard, browser.origin, { profiles: [siteProfile] });
+        await waitFor('native header and text paint returns', async () =>
+          (await computedStyle(chrome, '#top-fill', 'background-image')).startsWith('linear-gradient')
+          && (await computedStyle(chrome, '#dark-copy', '-webkit-text-fill-color')) === 'rgb(10, 11, 14)');
+      } finally {
+        await saveState(dashboard, browser.origin, { profiles: [siteProfile] });
+        await chrome.close();
+      }
+    });
+
     await suite.test('applies a daily preset, schedules the browser alarm, and expires a dashboard override', async () => {
+      await dashboard.activate();
       const { ui } = await readState(dashboard, browser.origin);
       const theme = (id, accent) => ({ id, name: id, appearance: { ...ui.dashboard, colors: { ...ui.dashboard.colors, accent } } });
       const startingProfile = { ...siteProfile, appearanceEnabled: true, appearance: ui.dashboard };

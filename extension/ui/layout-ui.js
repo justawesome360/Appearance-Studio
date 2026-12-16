@@ -7,7 +7,7 @@ export function layoutPanel(node, settings) {
   if (!settings) return;
   node.classList.add('layout-panel');
   if (settings.color) node.style.setProperty('--layout-color', settings.color);
-  node.style.setProperty('--layout-opacity', `${settings.opacity}%`);
+  node.style.setProperty('--layout-opacity', settings.opacity / 100);
 }
 
 export function renderLayout(root, ctx) {

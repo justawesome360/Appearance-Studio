@@ -231,7 +231,7 @@ dialog::backdrop { background: #170e2a81; }
 .popup-site { display: grid; gap: 13px; }
 .popup-site h1 { font-size: 18px; overflow-wrap: anywhere; }
 .popup-site p { font-size: 12px; margin-top: 4px; }
-#site-actions { min-width: 0; }
+#site-actions { display: grid; gap: 7px; min-width: 0; }
 .popup-secondary { justify-content: space-between; }
 .popup-privacy { font-size: 11px; color: var(--muted); justify-self: center; display: inline-flex; align-items: center; gap: 4px; text-align: center; }
 .popup-privacy .icon { font-size: 13px; }
@@ -258,30 +258,13 @@ dialog::backdrop { background: #170e2a81; }
 .view > section + section { margin-top: 26px; }
 .view > .toolbar + .stack { margin-top: 14px; }
 .view > .view { display: contents; }
-.card, .panel, .studio-panel, .topbar, .popup-header, .button { position: relative; }
-.dashboard:has(> [data-as-custom-wallpaper]:not([data-as-studio-transparency])) :is(.studio-panel, .sidebar, .topbar, #notification, #modal) {
-  --panel-reading-fill: var(--as-surface, var(--surface));
-  --panel-reading-ink: var(--as-surface-ink, var(--as-panel-ink, var(--as-text, #211a30)));
-  --ink: var(--panel-reading-ink);
-  --muted: color-mix(in srgb, var(--panel-reading-ink) 85%, var(--panel-reading-fill));
-  background-color: var(--panel-reading-fill);
-  color: var(--panel-reading-ink);
-}
-.dashboard:has(> [data-as-custom-wallpaper]:not([data-as-studio-transparency])) .sidebar {
-  --sidebar-ink: var(--panel-reading-ink);
-  --sidebar-muted: var(--muted);
-}
-.dashboard:has(> [data-as-custom-wallpaper]:not([data-as-studio-transparency])) :is(.studio-panel, .sidebar, .topbar, #notification, #modal)::before {
-  opacity: min(var(--as-material-opacity, 1), .22);
-}
-.dashboard:has(> [data-as-custom-wallpaper]) .page-head {
+.card, .panel, .dashboard-panel, .topbar, .popup-header, .button, #main-nav, .view > section[data-as-surface] { position: relative; }
+.dashboard:has(> [data-as-ui-layer]) .page-head {
   padding: var(--as-padding, 17px);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
 }
 .view > .layout-panel {
   border-radius: var(--radius);
-  background: color-mix(in srgb, var(--layout-color, var(--surface)) var(--layout-opacity, 100%), transparent) !important;
+  background-color: color-mix(in srgb, var(--layout-color, var(--surface)) calc(100% * var(--layout-opacity, 1)), transparent);
   padding: var(--as-padding, 14px);
 }
 .site-details .muted { font-size: 12px; margin-top: 3px; }

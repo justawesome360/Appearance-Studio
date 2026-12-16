@@ -9,6 +9,9 @@
   const searchField = '[role="search"] :is(input:not([type]), input[type="text"], input[type="search"], textarea, [role="searchbox"]), input[type="search"], [role="searchbox"]';
   const panelContent = 'h1, h2, h3, h4, [role="heading"], p, a[href], label, button, input, textarea';
   const cardLandmark = 'article, [role="article"], .card, .tile, [data-surface="card"], [data-surface="tile"]';
+  const bars = 'header,nav,[role="banner"],[role="navigation"],[role="toolbar"],[data-surface="nav"],[data-surface="topbar"]';
+  const rails = 'aside,[role="complementary"],[data-surface="sidebar"]';
+  const navigation = 'nav,[role="navigation"],[role="search"],a[href],button,[role="link"]';
   const media = 'img, picture, video';
   const maxCandidates = 240;
   const maxPanels = 72;
@@ -85,6 +88,46 @@
     return '';
   }
 
+  function plainPaint(style) {
+    const image = style.backgroundImage;
+    return image === 'none' || /^(?:repeating-)?(?:linear|radial|conic)-gradient\(/.test(image)
+      && !/\b(?:url|image|image-set|cross-fade|element|paint)\(/i.test(image);
+  }
+
+  function chromeParts(element, style, previous) {
+    const parts = [];
+    if ((plainPaint(style) && (style.backgroundImage !== 'none' || opaque(style.backgroundColor)))
+      || previous?.split(' ').includes('chrome')) {
+      parts.push('chrome');
+    }
+    for (const side of ['before', 'after']) {
+      const paint = getComputedStyle(element, `::${side}`);
+      if (paint.content === '""' && ['absolute', 'fixed'].includes(paint.position)
+        && ['top', 'right', 'bottom', 'left'].every(inset => paint[inset] === '0px')
+        && plainPaint(paint) && (paint.backgroundImage !== 'none' || opaque(paint.backgroundColor) || previous?.includes(`chrome-${side}`))) {
+        parts.push(`chrome-${side}`);
+      }
+    }
+    return parts;
+  }
+
+  function chromeKind(element, rect, style, width, height, previous) {
+    if (previous === 'sidebar' || previous === 'nav') return previous;
+    if (!plainPaint(style) || element.matches(mainRegion) || element.closest('article,[role="article"]')
+      || element.querySelector(mainRegion)) return '';
+    const bar = element.matches(bars);
+    const rail = element.matches(rails);
+    const pinned = ['fixed', 'sticky'].includes(style.position);
+    const wide = coversWidth(rect, width) >= width * (bar ? .55 : .75);
+    const nearPageTop = rect.top + window.scrollY < height * .28 || pinned;
+    const top = nearPageTop && rect.top >= -40 && rect.top < height * .2 && rect.height >= 26 && rect.height < Math.min(216, height * .28);
+    if (wide && top && (bar || pinned || element.querySelectorAll(navigation).length >= 3)) return 'nav';
+    const edge = rect.left <= width * .1 || rect.right >= width * .9;
+    const tall = rect.height >= (rail ? 88 : Math.min(height * .5, 280)) && rect.width >= (rail ? 48 : 120) && rect.width <= width * .44;
+    if (tall && (rail || (edge && (pinned || element.querySelectorAll(navigation).length >= 3)))) return 'sidebar';
+    return '';
+  }
+
   function updateMarkers(current, next, attribute) {
     for (const element of current.keys()) {
       if (!next.has(element)) element.removeAttribute(attribute);
@@ -111,7 +154,7 @@
     }
 
     function refresh(layout) {
-      const { revealCanvas, knownSurfaces, selectedElements } = layout;
+      const { generic, revealCanvas, knownSurfaces, selectedElements } = layout;
       const width = document.documentElement.clientWidth;
       const height = window.innerHeight;
       if (!width || !height || !document.body) return;
@@ -148,10 +191,11 @@
       }
       changed.clear();
       for (const element of canvases.keys()) add(element);
+      for (const element of Array.from(document.querySelectorAll(`${bars},${rails}`)).slice(0, 48)) addPath(element);
 
       // Sample the visible layout rather than walking every descendant in a feed.
       for (const x of [.08, .30, .52, .74, .93]) {
-        for (const y of [.12, .36, .61, .86]) {
+        for (const y of [.035, .12, .36, .61, .86]) {
           for (const hit of document.elementsFromPoint(width * x, height * y).slice(0, 4)) {
             addPath(hit);
           }
@@ -167,7 +211,8 @@
         for (const child of Array.from(element.children).slice(0, 18)) add(child);
       }
 
-      for (const input of Array.from(document.querySelectorAll(searchField)).slice(0, 16)) {
+      const searchFields = generic ? Array.from(document.querySelectorAll(searchField)).slice(0, 16) : [];
+      for (const input of searchFields) {
         const field = input.getBoundingClientRect();
         if (!overlaps(field, width, height) || !field.width || !field.height) continue;
         const painted = [];
@@ -195,11 +240,34 @@
           || nextPanels.has(element) || nextCanvases.has(element)) continue;
         const { rect, style } = measure(element);
         if (!overlaps(rect, width, height) || style.visibility !== 'visible' || style.display === 'contents') continue;
-        if (element.matches('header, [role="banner"]') && !element.closest('article, [role="article"]')
-          && coversWidth(rect, width) >= width * .6 && rect.height >= 32 && rect.height <= Math.min(144, height * .24)
-          && style.backgroundImage === 'none' && (opaque(style.backgroundColor) || panels.get(element) === 'nav')) {
-          nextPanels.set(element, 'nav');
-          continue;
+        const chrome = chromeKind(element, rect, style, width, height, panels.get(element));
+        if (chrome) {
+          const parts = chromeParts(element, style, canvases.get(element)).filter(part => part !== 'chrome');
+          const duplicates = new Map();
+          // Paint can sit on a near-identical inner wrapper instead of the landmark itself.
+          let wrappers = Array.from(element.children).slice(0, 12);
+          for (let depth = 0; depth < 3 && wrappers.length; depth++) {
+            const inner = [];
+            for (const child of wrappers) {
+              if (!eligible(child) || known(child)) continue;
+              const nested = measure(child);
+              if (Math.abs(nested.rect.left - rect.left) > 16 || Math.abs(nested.rect.top - rect.top) > 16
+                || nested.rect.width < rect.width * .88 || nested.rect.height < rect.height * .8) continue;
+              const paint = chromeParts(child, nested.style, canvases.get(child));
+              if (paint.length) duplicates.set(child, paint.join(' '));
+              inner.push(...Array.from(child.children).slice(0, 6));
+            }
+            wrappers = inner.slice(0, 24);
+          }
+          if (panels.get(element) === chrome || parts.length || duplicates.size || chromeParts(element, style).length) {
+            nextPanels.set(element, chrome);
+            if (parts.length) nextCanvases.set(element, parts.join(' '));
+            for (const [child, paint] of duplicates) {
+              nextCanvases.set(child, paint);
+              nextPanels.delete(child);
+            }
+            continue;
+          }
         }
         if (revealCanvas) {
           const parts = canvasPaint(element, rect, style, width, height, canvases.get(element));
@@ -208,7 +276,7 @@
             continue;
           }
         }
-        if (nextPanels.size >= maxPanels || element.matches(mainRegion)
+        if (!generic || nextPanels.size >= maxPanels || element.matches(mainRegion)
           || element.closest('header, nav, aside, footer, [role="menu"], [role="tooltip"], [role="listbox"]')
           || (!element.matches('div, section, article, fieldset, li, [role="region"], [role="group"], [role="article"]') && !element.localName.includes('-'))
           || style.position === 'fixed' || style.position === 'absolute' || style.display === 'inline'
@@ -226,7 +294,9 @@
       // Keep one automatic glass surface per nested component.
       for (const element of nextPanels.keys()) {
         for (let ancestor = element.parentElement; ancestor && ancestor !== document.body; ancestor = ancestor.parentElement) {
-          if (!nextPanels.has(ancestor)) continue;
+          const kind = nextPanels.get(ancestor);
+          if (!kind) continue;
+          if (['nav', 'sidebar'].includes(nextPanels.get(element)) && !['nav', 'sidebar'].includes(kind)) continue;
           nextPanels.delete(element);
           break;
         }

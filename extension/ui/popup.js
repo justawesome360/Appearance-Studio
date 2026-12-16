@@ -3,8 +3,8 @@ import { defaultAppearance } from '../core/appearance.js';
 import { getState, saveState, subscribeState } from '../core/state.js';
 import { resolveAppearance, observeSchedule } from '../core/schedule.js';
 import { bundledThemes, findBundledTheme } from '../core/themes.js';
-import { activeTab, hasProfileAccess, requestProfileAccess } from '../site/permissions.js';
-import { createProfile, matchProfiles, matchPattern, websiteURL } from '../site/profiles.js';
+import { activeTab, hasWebsiteAccess, requestProfileAccess } from '../site/permissions.js';
+import { createProfile, isWebsitePaused, matchProfiles, matchPattern, websiteHostname, websiteURL } from '../site/profiles.js';
 import { applyAppearance } from './appearance-preview.js';
 import { stepWebsiteSlideshow } from '../site/client.js';
 import { actions, button, message } from './dom.js';
@@ -13,6 +13,7 @@ const toggle = document.querySelector('#global-toggle');
 const title = document.querySelector('#site-title');
 const summary = document.querySelector('#site-summary');
 const enable = document.querySelector('#enable-site');
+const pause = document.querySelector('#pause-site');
 const status = document.querySelector('#popup-status');
 const buttonLabel = enable.lastChild;
 const slideControls = actions(
@@ -99,13 +100,22 @@ async function grant(profile) {
 }
 
 function forExactHost(profile) {
-  return profile.kind === 'domain' && profile.pattern === url.hostname;
+  return profile.kind === 'domain' && profile.pattern === websiteHostname(url);
+}
+
+async function setSitePaused(paused) {
+  const host = websiteHostname(url);
+  state = await saveState(current => ({ pausedSites: paused
+    ? [...current.pausedSites, host] : current.pausedSites.filter(item => item !== host),
+  }));
+  await draw();
 }
 
 async function draw() {
   const revision = ++renderId;
   toggle.checked = state.enabled;
   slideControls.hidden = true;
+  pause.hidden = !url || isWebsitePaused(state, url);
   const rendering = renderAppearance();
   if (!url) {
     title.textContent = 'This page is unavailable';
@@ -115,30 +125,34 @@ async function draw() {
     return;
   }
   title.textContent = url.hostname;
+  if (isWebsitePaused(state, url)) {
+    summary.textContent = 'Styling is paused on this site.';
+    setButton('Resume on this site', () => setSitePaused(false));
+    await rendering;
+    return;
+  }
   const matching = matchProfiles(state.profiles, url.href);
-  const permissions = await Promise.all(matching.map(hasProfileAccess));
+  const granted = await hasWebsiteAccess(url.href);
   if (revision !== renderId) return;
-  const active = matching.filter((_, index) => permissions[index]).at(-1);
+  const active = granted ? matching.at(-1) : undefined;
   const direct = state.profiles.filter(profile => forExactHost(profile) && !profile.exclusions.some(exclusion => matchPattern(exclusion, url.href))).at(-1);
-  const candidate = active ?? direct;
-  if (candidate && state.enabled && candidate.enabled && (candidate === active || await hasProfileAccess(candidate))) {
-    if (revision !== renderId) return;
-    summary.textContent = `${candidate.name} is active`;
-    const appearance = resolveAppearance(candidate.appearance, candidate.schedule, [...bundledThemes, ...state.themes],
+  if (active && state.enabled) {
+    summary.textContent = `${active.name} is active`;
+    const appearance = resolveAppearance(active.appearance, active.schedule, [...bundledThemes, ...state.themes],
       matchMedia('(prefers-color-scheme: dark)').matches);
-    slideControls.hidden = !(candidate.appearanceEnabled && appearance.background.mode === 'slideshow'
+    slideControls.hidden = !(active.appearanceEnabled && appearance.background.mode === 'slideshow'
       && appearance.background.slides.length > 1);
-    setButton('Edit website appearance', () => openDashboard(`appearance?profile=${encodeURIComponent(candidate.id)}`));
+    setButton('Edit website appearance', () => openDashboard(`appearance?profile=${encodeURIComponent(active.id)}`));
   } else if (!state.enabled && active) {
-    summary.textContent = 'Website styling is paused.';
-    setButton('Resume website styling', async () => {
+    summary.textContent = 'Styling is paused for all websites.';
+    setButton('Resume for all websites', async () => {
       state = await saveState({ enabled: true });
       await draw();
     });
   } else {
     if (revision !== renderId) return;
     const profile = direct ?? buildProfile();
-    summary.textContent = direct ? 'Enable the saved website profile.' : 'Start with Frutiger Aero and customize it in the studio.';
+    summary.textContent = direct ? 'Enable the saved website profile.' : 'Start with Frutiger Aero and customize it in the Dashboard.';
     setButton('Enable styling for this site', () => grant(profile));
   }
   await rendering;
@@ -157,7 +171,8 @@ enable.addEventListener('click', () => {
   });
 });
 
-document.querySelector('#open-studio').addEventListener('click', () => run(() => openDashboard('overview')));
+pause.addEventListener('click', () => run(() => setSitePaused(true)));
+document.querySelector('#open-dashboard').addEventListener('click', () => run(() => openDashboard('overview')));
 document.querySelector('#popup-privacy').addEventListener('click', event => {
   event.preventDefault();
   run(() => openDashboard('privacy'));

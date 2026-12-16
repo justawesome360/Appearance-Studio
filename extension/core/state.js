@@ -1,6 +1,6 @@
 import { api } from './browser.js';
 import { normalizeAppearance, defaultAppearance } from './appearance.js';
-import { normalizeProfiles } from '../site/profiles.js';
+import { normalizeProfiles, websiteHostname, websiteURL } from '../site/profiles.js';
 import { normalizeSchedule } from './schedule.js';
 import { clearAssets, pruneAssets, referencedAssets } from './assets.js';
 
@@ -12,7 +12,7 @@ export const isRecord = value => value !== null && typeof value === 'object' && 
 export const isId = value => typeof value === 'string' && idPattern.test(value);
 const name = (value, fallback) => typeof value === 'string' && value.trim() ? value.trim().slice(0, 80) : fallback;
 
-const defaultLayout = { id: 'studio-default', name: 'Studio', order: layoutSections, hidden: [], panels: {} };
+const defaultLayout = { id: 'studio-default', name: 'Dashboard', order: layoutSections, hidden: [], panels: {} };
 const colorPattern = /^#[a-f0-9]{6}$/i;
 
 export function normalizeLayout(value) {
@@ -26,9 +26,10 @@ export function normalizeLayout(value) {
       opacity: Number.isFinite(panel.opacity) ? Math.max(0, Math.min(100, panel.opacity)) : 100,
     };
   }
+  const id = isId(value?.id) ? value.id : defaultLayout.id;
   return {
-    id: isId(value?.id) ? value.id : defaultLayout.id,
-    name: name(value?.name, 'Layout'),
+    id,
+    name: id === defaultLayout.id && value?.name === 'Studio' ? defaultLayout.name : name(value?.name, 'Layout'),
     order: [...new Set([...givenOrder, ...layoutSections])],
     hidden: Array.isArray(value?.hidden)
       ? [...new Set(value.hidden.filter(section => layoutSections.includes(section)))] : [],
@@ -77,6 +78,16 @@ export function migrateState(value) {
   };
 }
 
+function normalizePausedSites(sites) {
+  if (!Array.isArray(sites)) return [];
+  const hosts = sites.flatMap(host => {
+    if (typeof host !== 'string' || !host || /[\s\/@?#\\%]/.test(host)) return [];
+    const url = websiteURL(`https://${host}`);
+    return url && !url.port ? [websiteHostname(url)] : [];
+  });
+  return [...new Set(hosts)];
+}
+
 export function normalizeState(input) {
   const value = migrateState(input);
   const layouts = uniqueRecords(value.layout?.presets, 40, normalizeLayout);
@@ -85,6 +96,7 @@ export function normalizeState(input) {
   return {
     version: stateVersion,
     enabled: value.enabled !== false,
+    pausedSites: normalizePausedSites(value.pausedSites),
     profiles: normalizeProfiles(value.profiles),
     themes: uniqueRecords(value.themes, 160, normalizePreset),
     ui: {

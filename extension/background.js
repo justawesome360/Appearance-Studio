@@ -4,7 +4,7 @@ import { readAssetURL } from './core/assets.js';
 import { nextSwitch } from './core/schedule.js';
 import { validateCSS } from './core/css-security.js';
 import { hasWebsiteAccess } from './site/permissions.js';
-import { matchPattern, normalizeProfile, websiteURL } from './site/profiles.js';
+import { isWebsitePaused, matchPattern, normalizeProfile, websiteURL } from './site/profiles.js';
 import { renderWebsite, selectionFor } from './site/render.js';
 
 const alarmName = 'appearance-studio-theme-switch';
@@ -69,6 +69,11 @@ async function update(tabId, alreadyLoadedState) {
   }
   const { url } = allowed;
   const state = alreadyLoadedState ?? await getState();
+  if (isWebsitePaused(state, url)) {
+    previews.delete(tabId);
+    await sendToTab(tabId, 'clear');
+    return success(false);
+  }
   const preview = checkPreview(tabId, url.href);
   if (!selectionFor(state, url, false, preview?.profile).active.length) {
     if (!picking.has(tabId)) await sendToTab(tabId, 'clear');
@@ -133,6 +138,7 @@ async function clearAll() {
 async function startPicker(tabId, ownerId) {
   const allowed = await allowedTab(tabId);
   if (!allowed) return fail('Allow this website before opening the element picker.');
+  if (isWebsitePaused(await getState(), allowed.url)) return fail('Resume styling for this site from the toolbar popup first.');
   if (!await ensureBridge(tabId)) return fail('The browser prevents customization on this page.');
   let chosen;
   picking.add(tabId);
@@ -184,6 +190,7 @@ async function handleStudio(message, sender) {
     }
     const state = await getState();
     if (!state.enabled) return fail('Turn on website customization before previewing.');
+    if (isWebsitePaused(state, allowed.url)) return fail('Resume styling for this site from the toolbar popup first.');
     previews.set(tabId, {
       owner: sender.tab?.id, profile, href: allowed.url.href, until: Date.now() + previewDuration,
     });

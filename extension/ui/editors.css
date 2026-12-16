@@ -3,6 +3,12 @@
 .editor-stack { display: grid; gap: .8rem; min-width: 0; }
 .editor-card { padding: 1.05rem; }
 .editor-preview-card { position: sticky; top: 1rem; overflow: hidden; }
+.appearance-preview-column { position: sticky; top: 1rem; display: flex; flex-direction: column; gap: .55rem; min-width: 0; max-height: calc(100dvh - 2rem); }
+.appearance-preview-card { overflow: auto; min-height: 0; }
+.appearance-save-panel { flex: none; display: grid; gap: .35rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.appearance-save-panel .editor-status:empty { display: none; }
+.appearance-copy-list { display: grid; gap: .5rem; }
+.appearance-copy-list .button { justify-content: flex-start; text-align: start; }
 .editor-group { padding: .75rem .9rem; border: 1px solid var(--border); border-radius: var(--radius); background-color: var(--surface); }
 .editor-group > summary { cursor: pointer; font-weight: 670; list-style-position: outside; margin-inline-start: .95rem; padding-block: .25rem; }
 .editor-group[open] > summary { margin-bottom: .8rem; }
@@ -43,7 +49,6 @@
 .editor-sample { -webkit-text-fill-color: currentColor; -webkit-text-stroke-width: 0; }
 .editor-sample-nav { display: flex; align-items: center; justify-content: space-between; gap: .55rem; padding: .6rem .65rem; background: color-mix(in srgb, var(--as-sidebar, #f9f5ff) 78%, transparent); border-bottom: 1px solid var(--as-border, #dfd6f1); }
 .editor-sample-nav strong { font-size: .8em; }
-.editor-sample-nav > span { letter-spacing: .12em; font-size: .7em; color: var(--as-muted, #665687); }
 .editor-sample-content { display: grid; grid-template-columns: 27% minmax(0, 1fr); min-height: 9.5rem; }
 .editor-sample-rail { padding: .6rem .4rem; font-size: .68em; background: color-mix(in srgb, var(--as-sidebar, #f9f5ff) 78%, transparent); color: var(--as-secondary, #453568); border-right: 1px solid var(--as-border, #dfd6f1); }
 .editor-sample-rail div { display: block; margin-block: .3rem; padding: .22rem .35rem; border-radius: .3rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -80,6 +85,8 @@
 @media (max-width: 920px) {
   .editor-columns { grid-template-columns: 1fr; }
   .editor-preview-card { position: static; }
+  .appearance-preview-column { display: contents; }
+  .appearance-save-panel { position: sticky; bottom: .5rem; z-index: 3; }
 }
 @media (max-width: 500px) {
   .editor-schedule-entry { grid-template-columns: 1fr; }

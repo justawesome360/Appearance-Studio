@@ -44,9 +44,9 @@ export function disclosure(title, content, open = false) {
   return group;
 }
 
-export function editorPanel(tag, className) {
-  const node = el(tag, `studio-panel ${className}`);
-  node.dataset.asSurface = "panel";
+export function editorPanel(tag, className, surface = "panel") {
+  const node = el(tag, `dashboard-panel ${className}`);
+  node.dataset.asSurface = surface;
   return node;
 }
 

@@ -1,4 +1,8 @@
-import { colorLabels, defaultAppearance, fontFamilies, glassFinishes, normalizeAppearance, surfaceCSS, surfaceGlass, surfaceLabels, textReadabilityOptions, wallpaperSlugs } from "../core/appearance.js";
+import {
+  colorLabels, dashboardSurfaceLabels, defaultAppearance, fontFamilies, glassFinishes, normalizeAppearance,
+  surfaceBorder, surfaceCSS, surfaceGlass, surfaceLabels, textReadabilityOptions, usesTextBackground, wallpaperSlugs,
+} from "../core/appearance.js";
+import { defaultHighlightColor } from "../core/appearance-model.js";
 import { extractPalette, getAsset, readAssetURL, storeFont, storeImage } from "../core/assets.js";
 import { colorPresets } from "../core/palette.js";
 import { bundledThemes } from "../core/themes.js";
@@ -54,6 +58,25 @@ const typeValues = [
   ["margin", "Margin", 0, 48, "px"],
   ["gap", "Element spacing", 0, 48, "px"],
 ];
+const highlightValues = [
+  ["opacity", "Highlighter opacity", 0, 100, "%"],
+  ["radius", "Highlighter corner radius", 0, 24, "px"],
+  ["blur", "Highlighter backdrop blur", 0, 28, "px"],
+  ["glass", "Highlighter glass sheen", 0, 100, "%"],
+];
+const textShadowValues = [
+  ["x", "Shadow horizontal offset", -16, 16, "px"],
+  ["y", "Shadow vertical offset", -16, 16, "px"],
+  ["blur", "Shadow blur", 0, 24, "px"],
+  ["opacity", "Shadow opacity", 0, 100, "%"],
+];
+const dashboardSurfaces = {
+  ...Object.fromEntries(["sidebar", "nav", "panel", "card", "button", "input", "dialog", "toast"]
+    .map(key => [key, surfaceLabels[key]])),
+  ...dashboardSurfaceLabels,
+  panel: "Settings panels",
+  card: "Cards",
+};
 const imageAccept = "image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp";
 let finishGroup = 0;
 
@@ -374,15 +397,18 @@ export function appearanceFields(appearance, options) {
 
   const material = el("div", "editor-stack");
   const selected = appearance.syncSurfaces || !activeSurface || isElement ? "default" : activeSurface;
+  const surfaceChoices = { default: "Default material", ...(options.dashboard ? dashboardSurfaces : surfaceLabels) };
+  const surfaceField = () => field("Surface", choice(surfaceChoices, selected, selectSurface));
   const glass = selected === "default" ? appearance.glass : surfaceGlass(appearance, selected);
   const writeGlass = (key, value, group = "", refresh = false) => {
     if (selected === "default") change("glass", key, value, group, refresh);
     else options.writeSurface(selected, key, value, group, refresh);
   };
   if (!isElement) {
-    material.append(toggle("Synchronize all material surfaces", appearance.syncSurfaces, syncSurfaces => stage({ syncSurfaces }, "", true)));
+    material.append(toggle(options.dashboard ? "Synchronize Dashboard panels" : "Synchronize all material surfaces",
+      appearance.syncSurfaces, syncSurfaces => stage({ syncSurfaces }, "", true)));
     if (!appearance.syncSurfaces) {
-      const controls = grid(field("Surface", choice({ default: "Default material", ...surfaceLabels }, selected, selectSurface)));
+      const controls = grid(surfaceField());
       if (selected !== "default" && appearance.surfaces[selected]) controls.append(row(action("Reset this surface", () => {
         const surfaces = { ...currentAppearance().surfaces };
         delete surfaces[selected];
@@ -391,6 +417,8 @@ export function appearanceFields(appearance, options) {
       material.append(controls);
     }
   }
+  if (options.dashboard) material.append(toggle("Keep Dashboard panels opaque",
+    background.opaqueDashboardPanels, value => bg("opaqueDashboardPanels", value)));
   material.append(
     surfaceFinishes(appearance, glass, value => writeGlass("finish", value, "", true)),
     glass.finish === "custom" ? assetField("Custom glass image", glass.texture, value => writeGlass("texture", value, "", true), report) : el("span"),
@@ -407,19 +435,51 @@ export function appearanceFields(appearance, options) {
   );
 
   const borders = el("div", "editor-stack");
+  const panelBorder = options.dashboard && selected !== "default";
+  const borderStyle = panelBorder ? surfaceBorder(appearance, selected) : appearance.border;
+  const writeBorder = (key, value, group = "", refresh = false) => {
+    if (!panelBorder) border(key, value, group, refresh);
+    else options.writeSurface(selected, "border", { ...currentAppearance().surfaces[selected]?.border, [key]: value }, group, refresh);
+  };
+  if (options.dashboard && !appearance.syncSurfaces) borders.append(grid(surfaceField()));
   borders.append(grid(
-    field("Outline style", choice({ off: "None", outline: "Standard", glow: "Glowing", gradient: "Gradient" }, appearance.border.style, value => border("style", value))),
-    liveColor("border", "color", "Outline color", appearance.border.color, appearance.colors.border),
-    ...ranges(borderValues, appearance.border, border, resetGroup),
-    liveColor("border", "shadowColor", "Shadow color", appearance.border.shadowColor),
+    field("Outline style", choice({ off: "None", outline: "Standard", glow: "Glowing", gradient: "Gradient" }, borderStyle.style, value => writeBorder("style", value))),
+    color("Outline color", borderStyle.color, (value, refresh) => writeBorder("color", value, "color", refresh), { fallback: appearance.colors.border, resetGroup }),
+    ...ranges(borderValues, borderStyle, writeBorder, resetGroup),
+    color("Shadow color", borderStyle.shadowColor, value => writeBorder("shadowColor", value, "shadowColor"), { resetGroup }),
     ...[["pulse", "Animated glow"], ["highlight", "Glossy highlight"], ["hover", "Button hover effect"]]
-      .map(([key, label]) => toggle(label, appearance.border[key], value => border(key, value))),
+      .map(([key, label]) => toggle(label, borderStyle[key], value => writeBorder(key, value))),
   ));
 
   const typography = el("div", "editor-stack");
+  const text = appearance.typography;
+  const textEffect = (effect, key, value, group = "", refresh = false) => type(effect,
+    { ...currentAppearance().typography[effect], [key]: value }, group ? `${effect}.${group}` : "", refresh);
+  const readability = grid(field("Text readability", choice(textReadabilityOptions,
+    text.textReadability, value => type("textReadability", value, "", true))));
+  if (text.textReadability.startsWith("outline-")) readability.append(
+    ...ranges([["textOutlineWidth", "Text outline width", 0, 8, "px", .25]], text, type, resetGroup),
+  );
+  if (usesTextBackground(text)) {
+    const highlight = (key, value, group, refresh) => textEffect("textHighlight", key, value, group, refresh);
+    readability.append(
+      color("Highlighter color", text.textHighlight.color, (value, refresh) => highlight("color", value, "color", refresh),
+        { fallback: defaultHighlightColor(text), resetGroup }),
+      ...ranges(highlightValues, text.textHighlight, highlight, resetGroup),
+    );
+    readability.append(el("small", "muted", "Lower highlighter opacity to see the backdrop blur."));
+  }
+  const shadow = (key, value, group, refresh) => textEffect("textShadow", key, value, group, refresh);
+  readability.append(toggle("Drop shadow", text.textShadow.enabled, enabled => shadow("enabled", enabled, "", true)));
+  if (text.textShadow.enabled && usesTextBackground(text)) readability.append(
+    field("Shadow applies to", choice({ text: "Text", highlighter: "Highlighter" }, text.textShadow.target, value => shadow("target", value))),
+  );
+  if (text.textShadow.enabled) readability.append(
+    color("Drop shadow color", text.textShadow.color, value => shadow("color", value, "color"), { resetGroup }),
+    ...ranges(textShadowValues, text.textShadow, shadow, resetGroup),
+  );
+  typography.append(readability);
   typography.append(grid(
-    field("Text readability", choice(textReadabilityOptions,
-      appearance.typography.textReadability, value => type("textReadability", value))),
     field("Typeface", choice(fontFamilies, appearance.typography.family, value => type("family", value, "", true))),
     field("Density", choice({ compact: "Compact", comfortable: "Comfortable", spacious: "Spacious" }, appearance.typography.density, value => type("density", value))),
     ...ranges(typeValues, appearance.typography, type, resetGroup),
@@ -427,9 +487,6 @@ export function appearanceFields(appearance, options) {
   if (appearance.typography.family === "custom") typography.append(
     assetField("Imported font", appearance.typography.font, value => type("font", value, "", true), report, { font: true }),
   );
-
-  if (options.studio) backgrounds.append(toggle("Use custom panel transparency in Studio",
-    appearance.background.studioTransparency, value => bg("studioTransparency", value)));
 
   const groups = [
     ["Colors and palette", colors],
