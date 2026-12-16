@@ -28,7 +28,9 @@ On unfamiliar websites, Appearance Studio uses visible layout and native styles 
 
 In a theme preview, **Select websites…** lets you check saved profiles or enter a domain. **Apply to all websites** uses a global profile and updates enabled graphical profiles after you grant access.
 
-For the dashboard, **Use custom panel transparency in Studio** under **Wallpaper and backgrounds** lets the Studio panels use your glass opacity. **Text outline** under **Typography and density** offers light and dark high-contrast text.
+For the dashboard, **Use custom panel transparency in Studio** under **Wallpaper and backgrounds** lets the Studio panels use your glass opacity.
+
+Under **Typography and density**, **Text readability** offers light and dark text outlines or a solid background that follows each line of text. Choose **Black text on white background** or **White text on black background** for extra contrast over your wallpaper.
 
 Use **Preset switching** to follow the device color scheme, switch at multiple local times, or set a temporary override. Link the same saved preset from multiple destinations when you want its edits to appear in all of them. Scheduled website switches use browser alarms. Open extension pages use events and a timer for the next change. When the browser sleeps, the effective appearance is recalculated once the relevant page or tab resumes.
 

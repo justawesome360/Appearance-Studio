@@ -1,4 +1,4 @@
-import { appearanceCSS, backgroundCSS, surfaceCSS } from '../core/appearance.js';
+import { appearanceCSS, backgroundCSS, surfaceCSS, usesTextBackground } from '../core/appearance.js';
 import { readAssetURL, readBundledURL } from '../core/assets.js';
 import { backgroundMaterial } from '../core/background.js';
 import { validateCSS } from '../core/css-security.js';
@@ -63,7 +63,7 @@ function generateStyles(elements, appearance, websiteLayout, url, discover, reso
   }
   for (const element of elements) {
     const selector = safeSelector(element.selector);
-    if (selector) pieces.push(surfaceCSS(element.appearance, selector, options));
+    if (selector) pieces.push(surfaceCSS(element.appearance, selector, { ...options, includeReadability: true }));
   }
   return { css: pieces.join('\n'), textureSelector: [...websiteTextures].join(',') };
 }
@@ -126,6 +126,8 @@ export async function renderWebsite(state, url, dark, preview) {
     ...styles,
     customCss: customPieces.join('\n'),
     hasBackground: backgroundLayer(appearance),
+    textBackground: (appearance !== null && usesTextBackground(appearance.typography))
+      || elements.some(element => usesTextBackground(element.appearance.typography)),
     pageLayout: discover ? {
       revealCanvas: background.mode !== 'original',
       knownSurfaces: Object.values(surfacesFor(url)).join(','),

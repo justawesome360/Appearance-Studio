@@ -10,6 +10,7 @@
   const stylesheetMarker = ':not(*) { --as-website-style: 1; }';
   const textureAttribute = 'data-as-website-texture';
   const pageDiscovery = globalThis[Symbol.for('appearance-studio.page-discovery')]();
+  const textHighlight = globalThis[Symbol.for('appearance-studio.text-highlight')];
   const bookmark = { href: location.href };
   const textureHosts = new Map();
   let styles = [];
@@ -17,6 +18,9 @@
   let lastCss = null;
   let textureSelector = '';
   let pageLayout = null;
+  let textBackground = false;
+  let highlightedBody = null;
+  let clearHighlight;
   let layoutTimer;
   let background;
   let slideshow;
@@ -30,7 +34,8 @@
         if (record.type === 'attributes') pageDiscovery.invalidate(record.target);
       }
     }
-    if ((background && !background.isConnected) || records.some(record => !background?.contains(record.target) && (record.type === 'attributes'
+    if ((textBackground && highlightedBody !== document.body) || (background && !background.isConnected)
+      || records.some(record => !background?.contains(record.target) && (record.type === 'attributes'
       || [...record.addedNodes, ...record.removedNodes].some(node => node.nodeType === Node.ELEMENT_NODE
         && !node.matches('as-website-texture, [data-as-background]'))))) scheduleLayout();
   });
@@ -82,6 +87,7 @@
   function removeOrphanedAppearance() {
     // CSS and DOM nodes outlive the isolated script when the extension reloads.
     const sheets = document.adoptedStyleSheets;
+    globalThis.CSS?.highlights?.delete(textHighlight.name);
     if (sheets?.length) {
       const remaining = sheets.filter(sheet => !isStudioSheet(sheet));
       if (remaining.length !== sheets.length) document.adoptedStyleSheets = remaining;
@@ -221,32 +227,48 @@
     clearTextures();
     pageDiscovery.clear();
     pageLayout = null;
+    textBackground = false;
+    refreshTextHighlight();
+  }
+
+  function refreshTextHighlight() {
+    const body = textBackground ? document.body : null;
+    if (highlightedBody === body) return;
+    clearHighlight?.();
+    highlightedBody = body;
+    clearHighlight = body ? textHighlight.mount(body) : null;
   }
 
   function refreshLayout() {
     if (background && !background.isConnected && document.body) document.body.prepend(background);
     if (pageLayout) pageDiscovery.refresh(pageLayout);
     refreshTextures();
+    refreshTextHighlight();
   }
 
   function scheduleLayout() {
-    if ((!pageLayout && !textureSelector) || document.hidden || layoutTimer !== undefined) return;
+    const textNeedsMount = textBackground && highlightedBody !== document.body;
+    if ((!pageLayout && !textureSelector && !textNeedsMount) || document.hidden || layoutTimer !== undefined) return;
     layoutTimer = setTimeout(() => {
       layoutTimer = undefined;
       if (api.runtime?.id) refreshLayout();
     }, 120);
   }
 
-  function applyLayout(layout, selector, sheetsChanged) {
+  function applyLayout(layout, selector, highlightEnabled, sheetsChanged) {
     const settingsChanged = JSON.stringify(layout) !== JSON.stringify(pageLayout);
-    if (!settingsChanged && selector === textureSelector && !sheetsChanged) return;
+    if (!settingsChanged && selector === textureSelector && highlightEnabled === textBackground && !sheetsChanged) return;
     stopLayoutObservation();
     clearTextures();
     if (settingsChanged) pageDiscovery.clear();
     pageLayout = layout;
     textureSelector = selector;
-    if (!layout && !selector) return;
+    textBackground = highlightEnabled;
     refreshLayout();
+    if (!layout && !selector) {
+      if (textBackground) layoutObserver.observe(document.documentElement, { childList: true });
+      return;
+    }
     layoutObserver.observe(document.documentElement, {
       childList: true, subtree: true, attributes: true,
       attributeFilter: layout
@@ -492,7 +514,8 @@
     if (message.url !== location.href || !document.body) return { ok: false, stale: true };
     const sheetsChanged = chooseSheets(message.css, message.customCss);
     applyBackground(message.hasBackground, message.slideshow);
-    applyLayout(message.pageLayout ?? null, message.textureSelector ?? '', sheetsChanged);
+    const highlightEnabled = message.textBackground === true && Boolean(globalThis.CSS?.highlights);
+    applyLayout(message.pageLayout ?? null, message.textureSelector ?? '', highlightEnabled, sheetsChanged);
     clearTimeout(previewExpiry);
     if (message.previewUntil) {
       previewExpiry = setTimeout(scheduleRefresh, Math.max(0, message.previewUntil - Date.now()) + 50);

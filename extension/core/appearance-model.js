@@ -27,6 +27,18 @@ export const fontFamilies = Object.freeze({
   mono: "DejaVu Sans Mono", custom: "Imported font",
 });
 
+export const textReadabilityOptions = Object.freeze({
+  off: "None",
+  "outline-light": "White text with black outline",
+  "outline-dark": "Black text with white outline",
+  "background-light": "Black text on white background",
+  "background-dark": "White text on black background",
+});
+
+export function usesTextBackground(typography) {
+  return typography.textReadability === "background-light" || typography.textReadability === "background-dark";
+}
+
 export const wallpaperSlugs = Object.freeze([
   "alpine-topo", "art-deco", "blueprint", "chrome-millennium", "cyberpunk-district", "dark-aero", "dorfic",
   "frutiger-aero", "frutiger-aqua", "frutiger-aurora", "frutiger-eco", "frutiger-metro", "frutiger-night",
@@ -144,6 +156,7 @@ function borderSettings(value) {
 
 function typographySettings(value) {
   const typography = record(value);
+  const previousOutline = choice(typography.textOutline, ["light", "dark"], null);
   return {
     family: choice(typography.family, Object.keys(fontFamilies), "system"),
     font: fontId(typography.font),
@@ -155,7 +168,8 @@ function typographySettings(value) {
     padding: number(typography.padding, 0, 48, 16),
     margin: number(typography.margin, 0, 48, 0),
     gap: number(typography.gap, 0, 48, 16),
-    textOutline: choice(typography.textOutline, ["off", "light", "dark"], "off"),
+    textReadability: choice(typography.textReadability, Object.keys(textReadabilityOptions),
+      previousOutline ? `outline-${previousOutline}` : "off"),
   };
 }
 

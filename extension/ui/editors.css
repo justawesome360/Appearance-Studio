@@ -40,6 +40,7 @@
 .editor-slide .editor-row { justify-content: flex-end; }
 .editor-sample { position: relative; isolation: isolate; overflow: hidden; container-type: inline-size; border: 1px solid color-mix(in srgb, var(--as-border, #e4deef) 78%, transparent); border-radius: .85rem; min-height: 10rem; background-color: var(--as-background, #eee7ff); color: var(--as-text, #231638); font: var(--as-font-weight, 400) var(--as-font-size, 14px)/var(--as-line-height, 1.5) var(--as-font, system-ui); letter-spacing: var(--as-letter-spacing, 0); }
 .editor-sample [data-as-surface] { position: relative; }
+.editor-sample { -webkit-text-fill-color: currentColor; -webkit-text-stroke-width: 0; }
 .editor-sample-nav { display: flex; align-items: center; justify-content: space-between; gap: .55rem; padding: .6rem .65rem; background: color-mix(in srgb, var(--as-sidebar, #f9f5ff) 78%, transparent); border-bottom: 1px solid var(--as-border, #dfd6f1); }
 .editor-sample-nav strong { font-size: .8em; }
 .editor-sample-nav > span { letter-spacing: .12em; font-size: .7em; color: var(--as-muted, #665687); }

@@ -1,6 +1,6 @@
 # Development progress
 
-Appearance Studio 1.2.0 has Chromium and Firefox packages and a source archive. The extension runs locally. Firefox supports temporary installation with the unsigned package.
+Appearance Studio 1.3.0 has Chromium and Firefox packages and a source archive. The extension runs locally. Firefox supports temporary installation with the unsigned package.
 
 ## Completed
 
@@ -9,6 +9,7 @@ Appearance Studio 1.2.0 has Chromium and Firefox packages and a source archive. 
 - Dashboard, toolbar popup, theme gallery, profile and appearance editors, independent layouts, permissions, backup and restore. Site, dashboard, and popup appearances can operate independently or follow a shared preset.
 - Website rendering with automatic page background and panel detection, dedicated site adapters, visual element picking, temporary website previews, and a resource-free CSS editor.
 - Wallpaper glass is opt-in. Studio gives settings and section headings their own themed reading surfaces over wallpaper.
+- Text readability offers outlines or opaque light and dark backgrounds that follow wrapped text. New page content and native text selection work with the backgrounds.
 - Device scheme switching, multiple daily times, temporary overrides, local palette extraction, and versioned profiles, presets and backups with associated assets.
 
 ## Architecture and reuse
@@ -21,9 +22,9 @@ Work & Away revision `e33fc67c9bfb2a460c866b3ac4750bd362246239` supplied the bun
 
 | Check | Result |
 | --- | --- |
-| Node.js 24.22.3 | 32 unit tests passed. Syntax checks and both MV3 builds passed. |
-| Chrome for Testing 143.0.7499.4 on Linux | 27 tests passed, including automatic page background and surface detection. |
-| Firefox ESR 128.14.0 on Linux | 22 tests passed with the temporary ZIP add-on. |
+| Node.js 24.22.3 | 33 unit tests passed. Syntax checks and both MV3 builds passed. |
+| Chrome for Testing 143.0.7499.4 on Linux | 28 tests passed, including automatic surface detection and native text highlights. |
+| Firefox 153.9.0 and ESR 128.14.0 on Linux | 23 tests passed on each version, covering native text highlights and the older CSS fallback. |
 | Additional Chromium renderer fixture | 249 assertions passed across all 44 themes and 15 glass finishes, including wallpaper decoding, background click-through and reduced motion. |
 
 Both browser suites checked optional grants and revocation, website CSS application and removal, SPA navigation, element picking and overrides, editor previews, denied resource loads, local assets and slideshow navigation, theme search, transfer validation, daily alarm creation, temporary override expiry, and full reset. Regressions covered generic tiles, DuckDuckGo cards, ChatGPT panels, and Studio settings over wallpaper. Chromium exercised both site adapters through the installed extension on local fixtures. The upgrade from 1.0.0 was also checked on DuckDuckGo's published desktop markup offline. ChatGPT and Codex coverage used local layouts, with Codex selectors checked against the published web assets.
@@ -31,6 +32,8 @@ Both browser suites checked optional grants and revocation, website CSS applicat
 Both browsers verified independent texture and backdrop blur on website tiles, including tiles added after page load and tiles with two native decorations. Fixtures cover the DuckDuckGo results layout, Google Translate panes, Studio panel transparency, and text outlines. The installed Chromium build was also checked against Google Translate's published markup offline.
 
 The Chromium upgrade was tested on published markup from Google Search, Wikipedia, and Hacker News offline. The generic media app fixture covers nested opaque containers, repeated media cards, layered search controls, and automatic recovery when the page replaces its layout and removes the wallpaper node. Live YouTube was inaccessible in the test environment.
+
+The 1.3.0 Chromium package rendered both text background colors on published Google Search and Hacker News markup offline. The tests checked line geometry, late-added text, profile cleanup, and migration of saved outlines.
 
 ## Known limits and manual verification
 

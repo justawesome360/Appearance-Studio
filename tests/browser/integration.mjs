@@ -625,6 +625,96 @@ for (const kind of matrix === 'all' ? ['chromium', 'firefox'] : [matrix]) {
       }
     });
 
+    await suite.test('previews and saves a solid background behind wrapped website text', async () => {
+      const profile = { ...siteProfile, appearanceEnabled: true, appearance: { typography: { textOutline: 'dark' } } };
+      const activeHighlight = 'appearance-studio-text';
+      const paragraph = '#readable-fixture';
+      const lengths = `(() => {
+        const text = document.querySelector('${paragraph}');
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        return [...range.getClientRects()].map(rect => [rect.width, rect.height]);
+      })()`;
+      const paint = (page, selector, name) => page.evaluate(`(() => {
+        const element = document.querySelector(${JSON.stringify(selector)});
+        if (!element) return null;
+        const highlightName = ${name};
+        if (CSS.highlights) {
+          if (!CSS.highlights.get(highlightName)?.size) return null;
+          return getComputedStyle(element, '::highlight(' + highlightName + ')').backgroundColor;
+        }
+        const style = getComputedStyle(element);
+        return style.textDecorationLine === 'underline' ? style.textDecorationColor : null;
+      })()`);
+      const selectReadability = value => dashboard.evaluate(`(() => {
+        const labels = [...document.querySelectorAll('.editor-field')];
+        const control = labels.find(label => label.firstElementChild.textContent === 'Text readability').querySelector('select');
+        control.closest('details').open = true;
+        const previous = control.value;
+        control.value = ${JSON.stringify(value)};
+        control.dispatchEvent(new Event('change', { bubbles: true }));
+        return previous;
+      })()`);
+
+      try {
+        await saveState(dashboard, browser.origin, { profiles: [profile] });
+        await website.evaluate(`(() => {
+          const text = document.createElement('p');
+          text.id = 'readable-fixture';
+          text.style.width = '11em';
+          text.textContent = 'Readable text should follow every wrapped line and remain selectable on a busy wallpaper.';
+          document.body.prepend(text);
+          window.readableFixtureNode = text.firstChild;
+        })()`);
+        const before = await website.evaluate(lengths);
+        assert.ok(before.length > 1);
+        await dashboard.navigate(browser.origin + '/ui/dashboard.html#appearance?profile=' + profile.id);
+        await waitFor('text readability control', () => dashboard.evaluate(`
+          [...document.querySelectorAll('.editor-field')].some(label => label.firstElementChild.textContent === 'Text readability')
+        `));
+        assert.equal(await selectReadability('background-light'), 'outline-dark');
+        await waitFor('solid background in the Studio preview', async () => (
+          await paint(dashboard, '.editor-sample-panel p', "document.querySelector('.editor-sample').id + '-text'")
+        ) === 'rgb(255, 255, 255)');
+        await dashboard.evaluate(`[...document.querySelectorAll('.editor-page button')]
+          .find(button => button.textContent.trim() === 'Save changes').click()`);
+        await waitFor('solid background applied to website text', async () =>
+          (await paint(website, paragraph, JSON.stringify(activeHighlight))) === 'rgb(255, 255, 255)');
+        assert.deepEqual(await website.evaluate(lengths), before);
+        assert.equal(await website.evaluate(`window.readableFixtureNode === document.querySelector('${paragraph}').firstChild`), true);
+        await website.evaluate(`(() => {
+          const range = document.createRange();
+          range.setStart(window.readableFixtureNode, 0);
+          range.setEnd(window.readableFixtureNode, 13);
+          const selection = getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+          const late = document.createElement('p');
+          late.id = 'readable-late';
+          late.textContent = 'Content added without a navigation.';
+          document.body.append(late);
+        })()`);
+        assert.equal(await website.evaluate('getSelection().toString()'), 'Readable text');
+        assert.equal(await paint(website, '#readable-late', JSON.stringify(activeHighlight)), 'rgb(255, 255, 255)');
+        assert.ok(await website.evaluate(`!CSS.highlights || [...CSS.highlights.get('${activeHighlight}')][0]
+          .intersectsNode(document.querySelector('#readable-late').firstChild)`));
+        await saveState(dashboard, browser.origin, { profiles: [{ ...profile, appearance: {
+          typography: { textReadability: 'background-dark' },
+        } }] });
+        await waitFor('dark text background', async () =>
+          (await paint(website, paragraph, JSON.stringify(activeHighlight))) === 'rgb(0, 0, 0)');
+      } finally {
+        await saveState(dashboard, browser.origin, { profiles: [siteProfile] });
+        await waitFor('text background clears with the profile', async () =>
+          (await paint(website, paragraph, JSON.stringify(activeHighlight))) === null);
+        await website.evaluate(`(() => {
+          document.querySelector('${paragraph}')?.remove();
+          document.querySelector('#readable-late')?.remove();
+          delete window.readableFixtureNode;
+        })()`);
+      }
+    });
+
     await suite.test('applies a daily preset, schedules the browser alarm, and expires a dashboard override', async () => {
       const { ui } = await readState(dashboard, browser.origin);
       const theme = (id, accent) => ({ id, name: id, appearance: { ...ui.dashboard, colors: { ...ui.dashboard.colors, accent } } });

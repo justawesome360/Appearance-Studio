@@ -1,9 +1,10 @@
-import { appearanceCSS, normalizeAppearance, surfaceGlass, surfaceLabels } from "../core/appearance.js";
+import { appearanceCSS, normalizeAppearance, surfaceGlass, surfaceLabels, usesTextBackground } from "../core/appearance.js";
 import { backgroundMaterial, mountSlideshow } from "../core/background.js";
 import { readAssetURL } from "../core/assets.js";
 import { action, cssForEditors, el } from "./editor-controls.js";
 
 const installed = new Map();
+const textHighlight = globalThis[Symbol.for("appearance-studio.text-highlight")];
 let sampleCount = 0;
 
 async function prepareAssets(appearance) {
@@ -60,11 +61,13 @@ export async function applyAppearance(value, { target = "dashboard", scope = ":r
     style: previous?.style ?? el("style"),
     layer: previous?.layer ?? makeWallpaper(),
     slideshow: previous?.slideshow ?? null,
+    clearHighlight: previous?.clearHighlight ?? null,
   };
   installed.set(id, entry);
   const destroy = () => {
     if (installed.get(id) !== entry) return;
     entry.slideshow?.destroy();
+    entry.clearHighlight?.();
     entry.style.remove();
     entry.layer.remove();
     installed.delete(id);
@@ -93,6 +96,8 @@ export async function applyAppearance(value, { target = "dashboard", scope = ":r
   if (!entry.style.isConnected) document.head.append(entry.style);
   if (entry.layer.parentNode !== parent) parent.prepend(entry.layer);
   entry.slideshow = configureSlideLayer(entry.layer, appearance, assets);
+  entry.clearHighlight?.();
+  entry.clearHighlight = usesTextBackground(appearance.typography) ? textHighlight.mount(parent) : null;
   return destroy;
 }
 
@@ -100,8 +105,10 @@ export function createAppearancePreview({ controls = true } = {}) {
   cssForEditors();
   const root = el("div", "editor-sample");
   root.id = `as-editor-preview-${++sampleCount}`;
+  root.dataset.asTextPreview = "";
   root.setAttribute("aria-label", "Appearance preview");
   const scope = `#${root.id}`;
+  const highlightName = `${root.id}-text`;
   const layer = makeWallpaper();
 
   const nav = setSurface(el("div", "editor-sample-nav"), "nav");
@@ -123,6 +130,7 @@ export function createAppearancePreview({ controls = true } = {}) {
   const style = el("style");
   let revision = 0;
   let slideshow = null;
+  let clearHighlight;
   const actions = el("div", "editor-preview-actions");
   actions.hidden = true;
   if (controls) {
@@ -146,15 +154,20 @@ export function createAppearancePreview({ controls = true } = {}) {
         assetURL: id => assets.get(id),
         backgroundSelector: `${scope} > [data-as-background]`,
         backgroundPosition: "absolute",
+        highlightName,
       });
       if (!style.isConnected) root.append(style);
       slideshow = configureSlideLayer(layer, appearance, assets);
+      clearHighlight?.();
+      clearHighlight = usesTextBackground(appearance.typography) ? textHighlight.mount(root, highlightName) : null;
       actions.hidden = !controls || appearance.background.mode !== "slideshow" || appearance.background.slides.length < 2;
     },
     destroy() {
       ++revision;
       slideshow?.destroy();
       slideshow = null;
+      clearHighlight?.();
+      clearHighlight = null;
       style.remove();
     },
   };

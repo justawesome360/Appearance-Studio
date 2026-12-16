@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {
-  defaultAppearance, normalizeAppearance, readableInk, surfaceGlass,
+  defaultAppearance, normalizeAppearance, readableInk, surfaceGlass, usesTextBackground,
 } from "./appearance-model.js";
 import { bundledAssetURL, cssFontURL, cssImageURL } from "./assets-css.js";
 import { backgroundCSS, backgroundMaterial } from "./background.js";
 import { materialOverlay, materialPattern, rgba } from "./materials.js";
+import "./text-highlight.js";
+
+const { name: defaultHighlightName } = globalThis[Symbol.for("appearance-studio.text-highlight")];
 
 export {
   colorLabels, defaultAppearance, fontFamilies, glassFinishes, normalizeAppearance,
-  readableInk, surfaceGlass, surfaceLabels, wallpaperSlugs,
+  readableInk, surfaceGlass, surfaceLabels, textReadabilityOptions, usesTextBackground, wallpaperSlugs,
 } from "./appearance-model.js";
 export { bundledAssetURL, cssImageURL } from "./assets-css.js";
 export { backgroundCSS } from "./background.js";
@@ -71,7 +74,44 @@ function paletteVars(appearance) {
   return vars;
 }
 
-function rootCSS(appearance, root, rule, { important, websiteLayout, includeBackground }) {
+function readabilityCSS(typography, root, rule, highlightName) {
+  const mode = typography.textReadability;
+  if (mode === "off") return "";
+  if (!usesTextBackground(typography)) {
+    const light = mode === "outline-light";
+    return rule(root, [
+      ["-webkit-text-fill-color", light ? "#fff" : "#000"],
+      ["-webkit-text-stroke", `2px ${light ? "#000" : "#fff"}`],
+      ["paint-order", "stroke fill"],
+    ]);
+  }
+
+  const light = mode === "background-light";
+  const fill = light ? "#fff" : "#000";
+  const ink = light ? "#000" : "#fff";
+  const scope = `:is(${root}, ${root} *)`;
+  const editors = ':is(input, textarea, select, [contenteditable]:not([contenteditable="false"]), [aria-hidden="true"], [role="img"])';
+  const preview = "[data-as-text-preview]";
+  const exclusions = [editors, `${editors} *`];
+  if (highlightName === defaultHighlightName) exclusions.push(preview, `${preview} *`);
+  const allowed = `:not(:where(${exclusions.join(",")}))`;
+  const highlight = `::highlight(${highlightName})`;
+  const native = rule(`${scope}${allowed}${highlight}`, [["background-color", fill], ["color", ink]]);
+
+  // Older Firefox paints a thick underline behind each line without changing the text's box.
+  const textBlocks = "h1,h2,h3,h4,h5,h6,p,li,dt,dd,td,th,pre,figcaption,summary,[role=heading]";
+  const containers = "div,section,article,header,footer,main,nav,aside";
+  const leafBlocks = `:is(${textBlocks},:is(${containers}):not(:has(:is(${textBlocks},${containers}))))`;
+  const inlineText = `:is(a,span,strong,em,label,button):not(${leafBlocks} *)`;
+  const legacy = rule(`${scope}:where(${leafBlocks},${inlineText})${allowed}`, [
+    ["color", ink], ["-webkit-text-fill-color", "currentColor"], ["text-decoration-line", "underline"],
+    ["text-decoration-color", fill], ["text-decoration-style", "solid"], ["text-decoration-thickness", "1.18em"],
+    ["text-underline-offset", "-.93em"], ["text-decoration-skip-ink", "none"],
+  ]);
+  return `${native}\n@supports not selector(${highlight}){${legacy}}`;
+}
+
+function rootCSS(appearance, root, rule, { important, websiteLayout, includeBackground, highlightName }) {
   const { typography, border, scheme, colors, background } = appearance;
   const density = typography.density === "compact" ? .8 : typography.density === "spacious" ? 1.22 : 1;
   const defaults = defaultAppearance.typography;
@@ -99,14 +139,7 @@ function rootCSS(appearance, root, rule, { important, websiteLayout, includeBack
       ["color", "var(--as-selection-ink)"],
     ]),
   ];
-  if (typography.textOutline !== "off") {
-    const light = typography.textOutline === "light";
-    content.push(rule(root, [
-      ["-webkit-text-fill-color", light ? "#fff" : "#000"],
-      ["-webkit-text-stroke", `2px ${light ? "#000" : "#fff"}`],
-      ["paint-order", "stroke fill"],
-    ]));
-  }
+  content.push(readabilityCSS(typography, root, rule, highlightName));
   if (includeBackground && (background.mode !== "original" || backgroundMaterial(appearance))) {
     const isDocument = root === ":root" || root === "html";
     const host = isDocument ? target("body") : root;
@@ -255,12 +288,13 @@ function surfaceRules(appearance, selector, {
 
 export function surfaceCSS(value, selector, {
   name = "panel", assetURL = () => null, bundledURL = bundledAssetURL,
-  important = false, decorative = !important, websiteLayout = false, websiteTextures,
+  important = false, decorative = !important, websiteLayout = false, websiteTextures, includeReadability = false,
 } = {}) {
   const appearance = normalizeAppearance(value);
   return [
     fontRules(appearance, assetURL, bundledURL),
     surfaceRules(appearance, selector, { name, assetURL, bundledURL, important, decorative, websiteLayout, websiteTextures }),
+    includeReadability ? readabilityCSS(appearance.typography, selector, styles(important), defaultHighlightName) : "",
   ].filter(Boolean).join("\n");
 }
 
@@ -268,6 +302,7 @@ export function appearanceCSS(value, {
   root = ":root", surfaces = {}, detectedSurfaces = {}, assetURL = () => null, bundledURL = bundledAssetURL,
   important = false, slideIndex = 0, includeBackground = true, includeRoot = true, websiteLayout = false, websiteTextures,
   backgroundSelector = "[data-as-background]", backgroundPosition = "fixed", decorative = !important,
+  highlightName = defaultHighlightName,
 } = {}) {
   const appearance = normalizeAppearance(value);
   const rule = styles(important);
@@ -281,7 +316,7 @@ export function appearanceCSS(value, {
     return `var(${key})`;
   };
   const result = [fontRules(appearance, assetURL, bundledURL)];
-  if (includeRoot) result.push(rootCSS(appearance, root, rule, { important, websiteLayout, includeBackground }));
+  if (includeRoot) result.push(rootCSS(appearance, root, rule, { important, websiteLayout, includeBackground, highlightName }));
   if (includeBackground) result.push(backgroundCSS(appearance, {
     selector: backgroundSelector, assetURL, bundledURL, slides: [slideIndex, null], important, position: backgroundPosition,
   }));

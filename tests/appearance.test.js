@@ -13,6 +13,17 @@ const otherImage = 'img-' + 'b'.repeat(64);
 const dataImage = 'data:image/webp;base64,YQ==';
 const secondDataImage = 'data:image/webp;base64,Yg==';
 
+test('keeps saved outlines and renders solid readability modes separately', () => {
+  const oldTheme = { typography: { textOutline: 'dark' } };
+  assert.equal(normalizeAppearance(oldTheme).typography.textReadability, 'outline-dark');
+  assert.match(appearanceCSS(oldTheme), /-webkit-text-stroke:2px #fff/);
+  const updated = { typography: { textOutline: 'dark', textReadability: 'background-light' } };
+  const css = appearanceCSS(updated);
+  assert.match(css, /::highlight\(appearance-studio-text\)\{background-color:#fff;color:#000;/);
+  assert.doesNotMatch(css, /-webkit-text-stroke:2px/);
+  assert.equal(normalizeAppearance({ typography: { textOutline: 'dark', textReadability: 'off' } }).typography.textReadability, 'off');
+});
+
 test('all bundled themes normalize and reference the packaged wallpapers', async () => {
   assert.deepEqual(themeGroups.map(group => group.themes.length), [8, 12, 12, 12]);
   assert.deepEqual(themeGroups.map(group => group.name), ['Black & White', 'Color', 'Creative', 'Aero & Y2K']);

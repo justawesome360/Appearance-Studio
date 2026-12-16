@@ -1,4 +1,4 @@
-import { colorLabels, defaultAppearance, fontFamilies, glassFinishes, normalizeAppearance, surfaceCSS, surfaceGlass, surfaceLabels, wallpaperSlugs } from "../core/appearance.js";
+import { colorLabels, defaultAppearance, fontFamilies, glassFinishes, normalizeAppearance, surfaceCSS, surfaceGlass, surfaceLabels, textReadabilityOptions, wallpaperSlugs } from "../core/appearance.js";
 import { extractPalette, getAsset, readAssetURL, storeFont, storeImage } from "../core/assets.js";
 import { colorPresets } from "../core/palette.js";
 import { bundledThemes } from "../core/themes.js";
@@ -418,8 +418,8 @@ export function appearanceFields(appearance, options) {
 
   const typography = el("div", "editor-stack");
   typography.append(grid(
-    field("Text outline", choice({ off: "None", light: "White text with black outline", dark: "Black text with white outline" },
-      appearance.typography.textOutline, value => type("textOutline", value))),
+    field("Text readability", choice(textReadabilityOptions,
+      appearance.typography.textReadability, value => type("textReadability", value))),
     field("Typeface", choice(fontFamilies, appearance.typography.family, value => type("family", value, "", true))),
     field("Density", choice({ compact: "Compact", comfortable: "Comfortable", spacious: "Spacious" }, appearance.typography.density, value => type("density", value))),
     ...ranges(typeValues, appearance.typography, type, resetGroup),

@@ -13,7 +13,8 @@ if (manifest.version !== version) {
 }
 
 await Promise.all([
-  'background.js', 'core/appearance.js', 'core/css-security.js', 'site/discovery.js', 'site/bridge.js', 'ui/dashboard.html',
+  'background.js', 'core/appearance.js', 'core/css-security.js', 'core/text-highlight.js',
+  'site/discovery.js', 'site/bridge.js', 'ui/dashboard.html',
   'ui/dashboard.js', 'ui/popup.html', 'ui/popup.js', 'ui/appearance-editor.js', 'ui/css-editor.js',
   'ui/css-sample.html', 'icons/icon-16.png', 'icons/icon-32.png', 'icons/icon-48.png', 'icons/icon-128.png',
 ].map(path => access(join(source, path))));
