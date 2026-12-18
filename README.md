@@ -1,6 +1,8 @@
 # Appearance Studio
 A chromium extension that lets you customize the appearence of websites. Want a nice wallpaper background instead of a boring yucky white/black solid color? You can add it!
 
+You can also customize the panels and widgets found on websites, allowing you to change their colors, make them transparent, or add frutiger aero style glass effects! (Yes I was born before 2005 btw)
+
 <img width="3765" height="1688" alt="image" src="https://github.com/user-attachments/assets/a2ceb8cc-b2e1-433b-91fe-7a902ac086e3" />
 
 <img width="3792" height="1690" alt="image" src="https://github.com/user-attachments/assets/befc8882-46c3-4bce-b1ac-03f28f4f9969" />
