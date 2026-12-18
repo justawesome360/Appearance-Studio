@@ -11,7 +11,7 @@ A chromium extension that lets you customize the appearence of websites. Want a 
 Disclaimer: This software was made using the help of AI. I had AI help me make it exclusively for myself because I needed an extension that combines extensive website customization with a user friendly GUI, and nothing exists that can do that (that I found). I only uploaded it here for cloud storage and in case anyone else wants to use it. You are more than welcome to if you want to but if you aren't, or you don't support vibe coding, that's fine just please understand why I made this and move along.
 
 # Disclaimer - Very Buggy
-Websites are notoriously inconsistent. Which means this extension does not work very well yet. I'm working on fixing this but it may take a while. 
+Websites are notoriously inconsistent. Which means this extension does not work very well yet. I'm working on fixing this but it may take a while. And I can not garuntee it will ever be able to be fixed. DuckDuckGo is one of the only sites that works perfectly with it which is why its the only one up there.
 
 ## Install
 
