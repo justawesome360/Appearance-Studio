@@ -1,6 +1,12 @@
 # Appearance-Studio
 A chromium extension that lets you customize the appearence of websites. Want a nice wallpaper background instead of a boring yucky white/black solid color? You can add it!
 
+<img width="3765" height="1688" alt="image" src="https://github.com/user-attachments/assets/a2ceb8cc-b2e1-433b-91fe-7a902ac086e3" />
+
+<img width="3789" height="1698" alt="image" src="https://github.com/user-attachments/assets/3deea7f8-dca0-4e58-9949-a4d2e16c466a" />
+
+<img width="3768" height="1672" alt="image" src="https://github.com/user-attachments/assets/506668df-d127-4556-8b0a-6196b5f92f76" />
+
 # AI Assisted
 Disclaimer: This software was made using the help of AI. I had AI help me make it exclusively for myself because I needed an extension that combines extensive website customization with a user friendly GUI, and nothing exists that can do that (that I found). I only uploaded it here for cloud storage and in case anyone else wants to use it. You are more than welcome to if you want to but if you aren't, or you don't support vibe coding, that's fine just please understand why I made this and move along.
 
