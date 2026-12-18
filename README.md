@@ -3,7 +3,7 @@ A chromium extension that lets you customize the appearence of websites. Want a 
 
 <img width="3765" height="1688" alt="image" src="https://github.com/user-attachments/assets/a2ceb8cc-b2e1-433b-91fe-7a902ac086e3" />
 
-<img width="3789" height="1698" alt="image" src="https://github.com/user-attachments/assets/3deea7f8-dca0-4e58-9949-a4d2e16c466a" />
+<img width="3792" height="1690" alt="image" src="https://github.com/user-attachments/assets/befc8882-46c3-4bce-b1ac-03f28f4f9969" />
 
 <img width="3768" height="1672" alt="image" src="https://github.com/user-attachments/assets/506668df-d127-4556-8b0a-6196b5f92f76" />
 
